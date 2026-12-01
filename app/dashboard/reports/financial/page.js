@@ -102,10 +102,10 @@ export default function FinancialReportsPage() {
   const grossProfit       = Number(fr.grossProfit       || 0)
   const grossProfitMargin = Number(fr.grossProfitMargin || 0)
   const totalExpenses     = Number(fr.totalExpenses     || 0)
+  const totalIncome       = Number(fr.totalIncome       || 0)
   const netProfit         = Number(fr.netProfit         || 0)
   const netProfitMargin   = Number(fr.netProfitMargin   || fr.profitMargin || 0)
   const zakatDue          = Number(fr.zakatDue          || 0)
-  const operatingCashFlow = Number(fr.operatingCashFlow || 0)
 
   const revenueData          = Array.isArray(fr.revenueByPeriod)      ? fr.revenueByPeriod      : []
   const cashFlowData         = Array.isArray(fr.cashFlowData)         ? fr.cashFlowData         : []
@@ -120,6 +120,7 @@ export default function FinancialReportsPage() {
       ['Total Revenue',   totalRevenue],
       ['COGS',            totalCostOfGoods],
       ['Gross Profit',    grossProfit],
+      ['Total Income',    totalIncome],
       ['Total Expenses',  totalExpenses],
       ['Net Profit',      netProfit],
       ['Profit Margin',   `${netProfitMargin.toFixed(1)}%`],
@@ -247,8 +248,8 @@ export default function FinancialReportsPage() {
                       { label: 'Revenue',      value: fmtPKR(totalRevenue) },
                       { label: 'COGS',         value: `− ${fmtPKR(totalCostOfGoods)}` },
                       { label: 'Gross Profit', value: fmtPKR(grossProfit) },
+                      { label: 'Income',       value: fmtPKR(totalIncome) },
                       { label: 'Expenses',     value: `− ${fmtPKR(totalExpenses)}` },
-                      { label: 'Cash Flow',    value: fmtPKR(operatingCashFlow) },
                       { label: 'Zakat Due',    value: fmtPKR(zakatDue) },
                     ].map(item => (
                       <Grid item xs={6} sm={4} key={item.label}>
@@ -275,7 +276,7 @@ export default function FinancialReportsPage() {
               </Grid>
               <Grid item xs={12} sm={6} md={3}>
                 <KpiCard label="Net Profit"         value={fmtPKR(netProfit)}
-                  sub={`${netProfitMargin.toFixed(1)}% net margin · Expenses: ${fmtPKR(totalExpenses)}`}
+                  sub={`${netProfitMargin.toFixed(1)}% net margin · Income: ${fmtPKR(totalIncome)} · Expenses: ${fmtPKR(totalExpenses)}`}
                   accent={netProfit >= 0 ? '#2e7d32' : '#c62828'}
                   icon={netProfit >= 0 ? <TrendingUp /> : <TrendingDown />} />
               </Grid>
@@ -288,7 +289,7 @@ export default function FinancialReportsPage() {
 
             {/* ── Monthly P&L Chart — FULL WIDTH ───────────────────────────── */}
             <Paper elevation={0} sx={{ border: '1px solid #f0f0f0', borderRadius: 2.5, p: 3.5, mb: 3, bgcolor: '#fff' }}>
-              <SectionTitle title="Monthly P&L — Revenue · COGS · Expenses · Net Profit" icon={<TrendingUp />} />
+              <SectionTitle title="Monthly P&L — Revenue · COGS · Income · Expenses · Net Profit" icon={<TrendingUp />} />
               {revenueData.length === 0
                 ? <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: 320, color: 'text.disabled' }}>
                     <Typography>No monthly data for selected period</Typography>
@@ -298,8 +299,9 @@ export default function FinancialReportsPage() {
                       {[
                         { color: '#1976d2', label: 'Revenue',    desc: 'Total invoiced' },
                         { color: '#c62828', label: 'COGS',       desc: 'Cost of goods sold' },
+                        { color: '#26a69a', label: 'Income',     desc: 'Other income' },
                         { color: '#ef5350', label: 'Expenses',   desc: 'Operating expenses' },
-                        { color: '#2e7d32', label: 'Net Profit', desc: 'Revenue − COGS − Expenses' },
+                        { color: '#2e7d32', label: 'Net Profit', desc: 'Revenue − COGS + Income − Expenses' },
                       ].map(item => (
                         <Box key={item.label} sx={{ display: 'flex', alignItems: 'center', gap: .8 }}>
                           <Box sx={{ width: 10, height: 10, borderRadius: 2, bgcolor: item.color, flexShrink: 0 }} />
@@ -319,6 +321,7 @@ export default function FinancialReportsPage() {
                         <Legend iconSize={12} wrapperStyle={{ fontSize: 13, paddingTop: 14 }} iconType="circle" />
                         <Bar name="Revenue"    dataKey="revenue"  fill="#1976d2" radius={[5, 5, 0, 0]} maxBarSize={40} />
                         <Bar name="COGS"       dataKey="cogs"     fill="#c62828" radius={[5, 5, 0, 0]} maxBarSize={40} />
+                        <Bar name="Income"     dataKey="income"   fill="#26a69a" radius={[5, 5, 0, 0]} maxBarSize={40} />
                         <Bar name="Expenses"   dataKey="expenses" fill="#ef5350" radius={[5, 5, 0, 0]} maxBarSize={40} />
                         <Bar name="Net Profit" dataKey="profit"   fill="#2e7d32" radius={[5, 5, 0, 0]} maxBarSize={40} />
                       </BarChart>

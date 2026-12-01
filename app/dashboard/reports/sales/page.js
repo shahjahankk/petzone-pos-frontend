@@ -407,15 +407,16 @@ import { fetchActiveShift, fetchShiftSessionsReport } from '../../../store/slice
 
     // Prefer product-sales profit from sales API so Overview matches "Total Invoiced"
     const totalCostOfGoods  = Number(sr.totalCostOfGoods  ?? fr.totalCostOfGoods  ?? 0)
-    const grossProfit       = Number(
-      sr.grossProfit !== undefined && sr.grossProfit !== null
-        ? sr.grossProfit
-        : (fr.grossProfit || 0)
-    )
+    const hasSalesGrossProfit = sr.grossProfit !== undefined && sr.grossProfit !== null
+    const productGrossProfit = Number(hasSalesGrossProfit ? sr.grossProfit : (fr.grossProfit || 0))
+    const grossProfit = hasSalesGrossProfit && filters.includeClinic
+      ? productGrossProfit + clinicRevenue
+      : productGrossProfit
     const grossProfitMargin = totalRevenueWithClinic > 0 ? (grossProfit / totalRevenueWithClinic) * 100 : Number(sr.grossProfitMargin || fr.grossProfitMargin || 0)
     const totalExpenses     = Number(fr.totalExpenses     || 0)
+    const totalIncome       = Number(fr.totalIncome       || 0)
     const salesMinusExpenses = totalRevenueWithClinic - totalExpenses
-    const netProfit         = grossProfit - totalExpenses
+    const netProfit         = grossProfit + totalIncome - totalExpenses
     const netProfitMargin   = totalRevenueWithClinic > 0 ? (netProfit / totalRevenueWithClinic) * 100 : 0
     const zakatDue          = netProfit > 0 ? netProfit * 0.025 : 0
     const collectionRate    = totalRevenueWithClinic > 0 ? (totalCashReceived / totalRevenueWithClinic) * 100 : 0
