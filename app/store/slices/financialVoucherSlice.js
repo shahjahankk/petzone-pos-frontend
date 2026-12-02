@@ -2,29 +2,30 @@ import { createSlice, createAsyncThunk } from '@reduxjs/toolkit'
 import api from '../../../utils/axios'
 
 // Helper function to transform backend data to frontend format
-const transformVoucherData = (voucher) => {
-  return {
-    id: voucher.id,
-    voucherNo: voucher.voucherNo, // ✅ Backend already returns camelCase
-    type: voucher.type,
-    category: voucher.category,
-    paymentMethod: voucher.paymentMethod, // ✅ Backend already returns camelCase
-    amount: voucher.amount,
-    description: voucher.description,
-    reference: voucher.reference,
-    scopeType: voucher.scopeType, // ✅ Backend already returns camelCase
-    scopeId: voucher.scopeId, // ✅ Backend already returns camelCase
-    userId: voucher.userId, // ✅ Backend already returns camelCase
-    userName: voucher.userName, // ✅ Backend already returns camelCase
-    userRole: voucher.userRole, // ✅ Backend already returns camelCase
-    status: voucher.status,
-    approvedBy: voucher.approvedBy, // ✅ Backend already returns camelCase
-    approvedAt: voucher.approvedAt, // ✅ Backend already returns camelCase
-    notes: voucher.notes,
-    createdAt: voucher.createdAt, // ✅ Backend already returns camelCase
-    updatedAt: voucher.updatedAt // ✅ Backend already returns camelCase
-  };
-}
+const transformVoucherData = (voucher) => ({
+  id: voucher.id,
+  voucherNo: voucher.voucherNo,
+  type: voucher.type,
+  category: voucher.category,
+  categoryId: voucher.categoryId,
+  categoryName: voucher.categoryName || voucher.category,
+  expenseCategory: voucher.expenseCategory,
+  paymentMethod: voucher.paymentMethod,
+  amount: voucher.amount,
+  description: voucher.description,
+  reference: voucher.reference,
+  scopeType: voucher.scopeType,
+  scopeId: voucher.scopeId,
+  userId: voucher.userId,
+  userName: voucher.userName,
+  userRole: voucher.userRole,
+  status: voucher.status,
+  approvedBy: voucher.approvedBy,
+  approvedAt: voucher.approvedAt,
+  notes: voucher.notes,
+  createdAt: voucher.createdAt,
+  updatedAt: voucher.updatedAt,
+});
 
 // Helper function to serialize filters for API
 const serializeFilters = (filters) => {
@@ -546,3 +547,35 @@ export const {
 } = financialVoucherSlice.actions
 
 export default financialVoucherSlice.reducer
+
+export const fetchFinancialVoucherCategories = createAsyncThunk(
+  'financialVouchers/fetchFinancialVoucherCategories',
+  async (filters = {}, { rejectWithValue }) => {
+    try {
+      const queryString = serializeFilters(filters)
+      const response = await api.get(`/financial-voucher-categories${queryString ? `?${queryString}` : ''}`)
+      return { success: response.data.success, data: response.data.data || [] }
+    } catch (error) { return rejectWithValue(handleApiError(error)) }
+  }
+)
+export const createFinancialVoucherCategory = createAsyncThunk(
+  'financialVouchers/createFinancialVoucherCategory',
+  async (payload, { rejectWithValue }) => {
+    try { const response = await api.post('/financial-voucher-categories', payload); return { success: response.data.success, data: response.data.data } }
+    catch (error) { return rejectWithValue(handleApiError(error)) }
+  }
+)
+export const updateFinancialVoucherCategory = createAsyncThunk(
+  'financialVouchers/updateFinancialVoucherCategory',
+  async ({ id, ...payload }, { rejectWithValue }) => {
+    try { const response = await api.put(`/financial-voucher-categories/${id}`, payload); return { success: response.data.success, data: response.data.data } }
+    catch (error) { return rejectWithValue(handleApiError(error)) }
+  }
+)
+export const deleteFinancialVoucherCategory = createAsyncThunk(
+  'financialVouchers/deleteFinancialVoucherCategory',
+  async (id, { rejectWithValue }) => {
+    try { const response = await api.delete(`/financial-voucher-categories/${id}`); return { success: response.data.success, id } }
+    catch (error) { return rejectWithValue(handleApiError(error)) }
+  }
+)

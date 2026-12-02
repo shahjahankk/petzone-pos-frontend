@@ -121,7 +121,7 @@ const FinancialVouchersPage = () => {
   }
   const searchParams = useSearchParams()
   const { user: originalUser } = useSelector((state) => state.auth)
-  const { vouchers, isLoading, error, success, pagination } = useSelector((state) => state.financialVouchers)
+  const { vouchers, categories, isLoading, error, success, pagination } = useSelector((state) => state.financialVouchers)
   
   // URL-based role switching
   const urlParams = useMemo(() => {
@@ -360,7 +360,7 @@ const FinancialVouchersPage = () => {
     const errors = {}
     
     if (!formData.type) errors.type = 'Type is required'
-    if (!formData.category) errors.category = 'Category is required'
+    if (!formData.categoryId && !formData.category) errors.category = 'Category is required'
     if (!formData.paymentMethod) errors.paymentMethod = 'Payment method is required'
     if (!formData.amount || parseFloat(formData.amount) <= 0) errors.amount = 'Amount must be greater than 0'
     
@@ -412,6 +412,19 @@ const FinancialVouchersPage = () => {
     } finally {
       setIsSubmitting(false)
     }
+  }
+
+  const voucherTypeCategories = (categories || []).filter(c => !formData.type || c.type === formData.type)
+  const activeVoucherTypeCategories = voucherTypeCategories.filter(c => c.status === 'ACTIVE')
+  const filterCategories = (categories || []).filter(c => !filters.type || c.type === filters.type)
+
+  const saveCategory = async () => {
+    if (!categoryDialog.name.trim()) return
+    const payload = { name: categoryDialog.name.trim(), type: categoryDialog.type, status: categoryDialog.status }
+    if (categoryDialog.id) await dispatch(updateFinancialVoucherCategory({ id: categoryDialog.id, ...payload }))
+    else await dispatch(createFinancialVoucherCategory(payload))
+    setCategoryDialog({ open: false, id: null, name: '', type: 'EXPENSE', status: 'ACTIVE' })
+    dispatch(fetchFinancialVoucherCategories(user?.role === 'ADMIN' ? { includeInactive: 'true' } : {}))
   }
 
   const handleConfirmAction = async () => {
@@ -1077,17 +1090,13 @@ const FinancialVouchersPage = () => {
                   <FormControl fullWidth sx={{ minWidth: 240 }}>
                     <InputLabel>Category</InputLabel>
                     <Select
-                      value={filters.category}
-                      onChange={(e) => handleFilterChange('category', e.target.value)}
+                      value={filters.categoryId}
+                      onChange={(e) => { const c = filterCategories.find(x => String(x.id) === String(e.target.value)); setFilters(prev => ({ ...prev, categoryId: e.target.value, category: c?.name || '', page: 1 })) }}
                       label="Category"
                       sx={{ borderRadius: 2 }}
                     >
                       <MenuItem value="">All Categories</MenuItem>
-                      <MenuItem value="SALES">Sales</MenuItem>
-                      <MenuItem value="EXPENSE">Expense</MenuItem>
-                      <MenuItem value="TRANSFER">Transfer</MenuItem>
-                      <MenuItem value="ADJUSTMENT">Adjustment</MenuItem>
-                      <MenuItem value="REFUND">Refund</MenuItem>
+                      {filterCategories.map(c => <MenuItem key={c.id} value={String(c.id)}>{c.name} ({c.type})</MenuItem>)}
                     </Select>
                   </FormControl>
                 </Grid>
@@ -1335,7 +1344,7 @@ const FinancialVouchersPage = () => {
                               size="small"
                             />
                           </TableCell>
-                          <TableCell>{voucher.category}</TableCell>
+                          <TableCell>{voucher.categoryName || voucher.category}</TableCell>
                           <TableCell>
                             <Typography
                               variant="body2"
@@ -1490,7 +1499,7 @@ const FinancialVouchersPage = () => {
                     <InputLabel>Type</InputLabel>
                     <Select
                       value={formData.type}
-                      onChange={(e) => setFormData(prev => ({ ...prev, type: e.target.value }))}
+                      onChange={(e) => setFormData(prev => ({ ...prev, type: e.target.value, categoryId: '', category: '' }))}
                       label="Type"
                     >
                       <MenuItem value="INCOME">Income — money in</MenuItem>
@@ -1508,24 +1517,17 @@ const FinancialVouchersPage = () => {
                   <FormControl fullWidth required size="small" error={!!formErrors.category} sx={{ minWidth: 240 }}>
                     <InputLabel>Category</InputLabel>
                     <Select
-                      value={formData.category}
-                      onChange={(e) => setFormData(prev => ({ ...prev, category: e.target.value }))}
+                      value={formData.categoryId}
+                      onChange={(e) => {
+                        const c = activeVoucherTypeCategories.find(x => String(x.id) === String(e.target.value))
+                        setFormData(prev => ({ ...prev, categoryId: e.target.value, category: c?.name || '' }))
+                      }}
                       label="Category"
                     >
-                      <MenuItem value="SALES">Sales</MenuItem>
-                      <MenuItem value="EXPENSE">Expense</MenuItem>
-                      <MenuItem value="TRANSFER">Transfer</MenuItem>
-                      <MenuItem value="ADJUSTMENT">Adjustment</MenuItem>
-                      <MenuItem value="REFUND">Refund</MenuItem>
-                      <MenuItem value="RENT">Rent</MenuItem>
-                      <MenuItem value="FARE">Fare</MenuItem>
-                      <MenuItem value="UTILITY">Utility</MenuItem>
+                      {activeVoucherTypeCategories.map(c => <MenuItem key={c.id} value={String(c.id)}>{c.name}</MenuItem>)}
                     </Select>
-                    {formErrors.category && (
-                      <Typography variant="caption" color="error" sx={{ mt: 0.5, ml: 2 }}>
-                        {formErrors.category}
-                      </Typography>
-                    )}
+                    {formErrors.category && <Typography variant="caption" color="error" sx={{ mt: 0.5, ml: 2 }}>{formErrors.category}</Typography>}
+                    {formData.type && activeVoucherTypeCategories.length === 0 && <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5, ml: 2 }}>No categories for this type. Admin can add one.</Typography>}
                   </FormControl>
                 </Grid>
                 <Grid item xs={12} sm={6} md={4}>
@@ -1706,6 +1708,35 @@ const FinancialVouchersPage = () => {
                 {isSubmitting ? 'Processing...' : (formDialog.mode === 'create' ? 'Create' : 'Update')}
               </Button>
             </DialogActions>
+          </Dialog>
+
+          <Dialog open={categoryDialog.open} onClose={() => setCategoryDialog({ ...categoryDialog, open: false })} maxWidth="md" fullWidth>
+            <DialogTitle>Manage Voucher Categories</DialogTitle>
+            <DialogContent>
+              <Grid container spacing={2} sx={{ mt: 0.5 }}>
+                <Grid item xs={12} sm={4}><TextField fullWidth size="small" label="Category Name" value={categoryDialog.name} onChange={(e)=>setCategoryDialog(d=>({...d,name:e.target.value}))} /></Grid>
+                <Grid item xs={12} sm={3}><FormControl fullWidth size="small"><InputLabel>Type</InputLabel><Select label="Type" value={categoryDialog.type} onChange={(e)=>setCategoryDialog(d=>({...d,type:e.target.value}))}><MenuItem value="INCOME">INCOME</MenuItem><MenuItem value="EXPENSE">EXPENSE</MenuItem><MenuItem value="TRANSFER">TRANSFER</MenuItem></Select></FormControl></Grid>
+                <Grid item xs={12} sm={3}><FormControl fullWidth size="small"><InputLabel>Status</InputLabel><Select label="Status" value={categoryDialog.status} onChange={(e)=>setCategoryDialog(d=>({...d,status:e.target.value}))}><MenuItem value="ACTIVE">ACTIVE</MenuItem><MenuItem value="INACTIVE">INACTIVE</MenuItem></Select></FormControl></Grid>
+                <Grid item xs={12} sm={2}><Button fullWidth variant="contained" onClick={saveCategory}>{categoryDialog.id ? 'Update' : 'Add'}</Button></Grid>
+              </Grid>
+              <TableContainer component={Paper} sx={{ mt: 2 }}>
+                <Table size="small">
+                  <TableHead><TableRow><TableCell>Name</TableCell><TableCell>Type</TableCell><TableCell>Status</TableCell><TableCell align="right">Actions</TableCell></TableRow></TableHead>
+                  <TableBody>
+                    {(categories||[]).map(c => (
+                      <TableRow key={c.id}>
+                        <TableCell>{c.name}</TableCell><TableCell>{c.type}</TableCell><TableCell>{c.status}</TableCell>
+                        <TableCell align="right">
+                          <IconButton size="small" onClick={()=>setCategoryDialog({open:true,id:c.id,name:c.name,type:c.type,status:c.status})}><Edit fontSize="small"/></IconButton>
+                          <IconButton size="small" color="error" onClick={async()=>{ await dispatch(deleteFinancialVoucherCategory(c.id)); dispatch(fetchFinancialVoucherCategories(user?.role==='ADMIN'?{includeInactive:'true'}:{})); }}><Delete fontSize="small"/></IconButton>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </TableContainer>
+            </DialogContent>
+            <DialogActions><Button onClick={()=>setCategoryDialog(d=>({...d,open:false}))}>Close</Button></DialogActions>
           </Dialog>
 
           {/* Action Confirmation Dialog */}
