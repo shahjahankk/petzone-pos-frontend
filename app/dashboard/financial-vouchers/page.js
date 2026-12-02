@@ -73,6 +73,10 @@ import {
   approveFinancialVoucher, 
   rejectFinancialVoucher, 
   deleteFinancialVoucher,
+  fetchFinancialVoucherCategories,
+  createFinancialVoucherCategory,
+  updateFinancialVoucherCategory,
+  deleteFinancialVoucherCategory,
   clearError,
   clearSuccess
 } from '../../store/slices/financialVoucherSlice'
@@ -154,6 +158,7 @@ const FinancialVouchersPage = () => {
   
   const [filters, setFilters] = useState({
     type: '',
+    categoryId: '',
     category: '',
     paymentMethod: '',
     scopeType: '',
@@ -182,6 +187,7 @@ const FinancialVouchersPage = () => {
 
   const [formData, setFormData] = useState({
     type: '',
+    categoryId: '',
     category: '',
     paymentMethod: '',
     amount: '',
@@ -190,6 +196,14 @@ const FinancialVouchersPage = () => {
     scopeType: '',
     scopeId: '',
     notes: ''
+  })
+
+  const [categoryDialog, setCategoryDialog] = useState({
+    open: false,
+    id: null,
+    name: '',
+    type: 'EXPENSE',
+    status: 'ACTIVE'
   })
   
   // State for branches and warehouses
@@ -212,6 +226,10 @@ const FinancialVouchersPage = () => {
   })
   const [exportAnchorEl, setExportAnchorEl] = useState(null)
   const [isExporting, setIsExporting] = useState(false)
+
+  useEffect(() => {
+    dispatch(fetchFinancialVoucherCategories(user?.role === 'ADMIN' ? { includeInactive: 'true' } : {}))
+  }, [dispatch, user?.role])
 
   useEffect(() => {
     // Use role-based API call
@@ -310,6 +328,7 @@ const FinancialVouchersPage = () => {
     
     setFormData({
       type: '',
+      categoryId: '',
       category: '',
       paymentMethod: '',
       amount: '',
@@ -334,6 +353,18 @@ const FinancialVouchersPage = () => {
       scopeId: voucher.scopeId,
       notes: voucher.notes || ''
     })
+    setFormData({
+      type: voucher.type,
+      categoryId: voucher.categoryId ? String(voucher.categoryId) : '',
+      category: voucher.categoryName || voucher.category || '',
+      paymentMethod: voucher.paymentMethod,
+      amount: voucher.amount.toString(),
+      description: voucher.description || '',
+      reference: voucher.reference || '',
+      scopeType: voucher.scopeType,
+      scopeId: voucher.scopeId,
+      notes: voucher.notes || ''
+    })
     setFormDialog({ open: true, mode: 'edit', voucher })
   }
 
@@ -341,6 +372,18 @@ const FinancialVouchersPage = () => {
     setFormData({
       type: voucher.type,
       category: voucher.category,
+      paymentMethod: voucher.paymentMethod,
+      amount: voucher.amount.toString(),
+      description: voucher.description || '',
+      reference: voucher.reference || '',
+      scopeType: voucher.scopeType,
+      scopeId: voucher.scopeId,
+      notes: voucher.notes || ''
+    })
+    setFormData({
+      type: voucher.type,
+      categoryId: voucher.categoryId ? String(voucher.categoryId) : '',
+      category: voucher.categoryName || voucher.category || '',
       paymentMethod: voucher.paymentMethod,
       amount: voucher.amount.toString(),
       description: voucher.description || '',
