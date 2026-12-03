@@ -643,14 +643,6 @@ const clearFilters = () => {
         if ((sale.scope_type || sale.scopeType) !== scopeTypeFilter) return false
       }
 
-      if (startDate || endDate) {
-        const sd = saleDate(sale.created_at || sale.createdAt)
-        if (!sd) return false
-        const saleYMD = toYMD(sd)
-        if (startDate && saleYMD < toYMD(startDate)) return false
-        if (endDate && saleYMD > toYMD(endDate)) return false
-      }
-
       return true
     })
 

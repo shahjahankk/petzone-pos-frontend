@@ -443,6 +443,7 @@ import { fetchActiveShift, fetchShiftSessionsReport } from '../../../store/slice
       cashierOpeningMap[key] = (cashierOpeningMap[key] || 0) + (Number(session.initial_cash) || 0)
     })
     const branchList   = Array.isArray(sr.salesByBranchList)      ? sr.salesByBranchList      : Object.values(sr.salesByBranch   || {})
+    const branchFilterList = branchList.filter((row) => !row.scopeType || String(row.scopeType).toUpperCase() === 'BRANCH')
     const expBreakdown = Array.isArray(fr.expenseBreakdown)       ? fr.expenseBreakdown       : []
     const revByPeriod  = Array.isArray(fr.revenueByPeriod)        ? fr.revenueByPeriod        : []
     const topProducts  = Array.isArray(sr.topProducts)            ? sr.topProducts            : []
@@ -557,7 +558,7 @@ import { fetchActiveShift, fetchShiftSessionsReport } from '../../../store/slice
                 <InputLabel>Branch</InputLabel>
                 <Select value={filters.branch} onChange={e=>setFilters(p=>({...p,branch:e.target.value,cashier:'all'}))} label="Branch">
                   <MenuItem value="all">All Branches</MenuItem>
-                  {branchList.map(b=><MenuItem key={b.scopeId ?? b.branch} value={b.scopeId ?? b.branch}>{b.branch}</MenuItem>)}
+                  {branchFilterList.map(b=><MenuItem key={b.scopeId ?? b.branch} value={b.scopeId ?? b.branch}>{b.branch}</MenuItem>)}
                 </Select>
               </FormControl>
               {/* Cashier sub-filter — shows cashiers from the report data (filtered by selected branch after Apply) */}
