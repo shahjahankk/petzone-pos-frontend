@@ -368,7 +368,9 @@ import { fetchActiveShift, fetchShiftSessionsReport } from '../../../store/slice
     const periodSessions  = Number(shiftTotals?.sessions) || 0
     const periodOpening   = Number(shiftTotals?.initial_cash) || 0
     const periodCashSales = Number(shiftTotals?.cash_sales) || 0
+    const periodPartialCash = Number(shiftTotals?.partial_cash) || 0
     const hasCashReconciliationInputs = [
+      'partial_cash',
       'cash_settlements',
       'cash_refunds',
       'cash_in_movements',
@@ -399,7 +401,9 @@ import { fetchActiveShift, fetchShiftSessionsReport } from '../../../store/slice
     const displayedPmTotal = (method) => Number(method.total || 0) + (filters.includeClinic ? Number(method.clinicTotal || 0) : 0)
     const discounts = Number(sr.discounts || 0) + (filters.includeClinic ? Number(sr.clinicDiscount || 0) : 0)
     const salesBeforeDiscount   = totalRevenueWithClinic + discounts
-    const totalTransactions      = Number(sr.totalTransactions      || 0)
+    const totalTransactions      = filters.includeClinic
+      ? Number(sr.totalInvoices ?? sr.totalTransactions ?? 0)
+      : Number(sr.totalTransactions || 0)
     const avgTicket              = Number(sr.averageTicket          || 0)
     const cashSalesAmt           = Number(sr.cashSalesAmount        || sr.cashSales || 0) + clinicForMethods(['CASH'])
     const cardSalesAmt           = Number(sr.cardSalesAmount        || sr.cardSales || 0) + clinicForMethods(['CARD', 'CREDIT_CARD'])
@@ -690,12 +694,13 @@ import { fetchActiveShift, fetchShiftSessionsReport } from '../../../store/slice
                   {[
                     { label:'Opening Cash',     value:periodOpening,   accent:'#6a1b9a', sub:'Entered at shift start' },
                     { label:'Shift Cash Sales', value:periodCashSales, accent:'#2e7d32', sub:'Collected during recorded shifts' },
+                    { label:'Partial Cash', value:periodPartialCash, accent:'#558b2f', sub:'Cash collected on partially paid invoices' },
                     { label:'Cash Settlements', value:periodCashSettlements, accent:'#00897b', sub:'Cash collected against credit' },
                     { label:'Cash Refunds', value:periodCashRefunds, accent:'#c62828', sub:'Cash paid back; shown as negative' },
                     { label:'Cash In', value:periodCashIn, accent:'#1565c0', sub:'Approved cash added' },
                     { label:'Cash Out', value:periodCashOut, accent:'#6d4c41', sub:'Approved cash removed' },
                     { label:'Cash Expenses', value:periodCashExpenses, accent:'#e65100', sub:'Approved cash vouchers in shift' },
-                    { label:'Expected in Drawer', value:periodExpected, accent:'#0288d1', sub:'Opening + sales + settlements + signed cash changes − expenses' },
+                    { label:'Expected in Drawer', value:periodExpected, accent:'#0288d1', sub:'Opening + cash sales + partial cash + settlements + signed cash changes − expenses' },
                     { label:'Closing Cash',     value:periodClosing,   accent:'#455a64', sub:'Entered at shift end' },
                     { label:'Difference',       value:periodDiff,      accent:periodDiff == null ? '#757575' : periodDiff < 0 ? '#c62828' : '#2e7d32', sub:'Closing − expected across sessions' },
                   ].map((item) => (

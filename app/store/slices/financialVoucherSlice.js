@@ -17,6 +17,7 @@ const transformVoucherData = (voucher) => ({
   scopeType: voucher.scopeType,
   scopeId: voucher.scopeId,
   userId: voucher.userId,
+  shiftSessionId: voucher.shiftSessionId,
   userName: voucher.userName,
   userRole: voucher.userRole,
   status: voucher.status,

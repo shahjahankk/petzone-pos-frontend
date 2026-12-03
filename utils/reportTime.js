@@ -1,4 +1,4 @@
-const REPORT_TIME_ZONE = 'Asia/Karachi'
+export const REPORT_TIME_ZONE = 'Asia/Karachi'
 
 const pakistanDate = (dayOffset = 0) => {
   const parts = new Intl.DateTimeFormat('en-US', {

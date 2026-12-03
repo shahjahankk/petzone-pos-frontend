@@ -1,19 +1,40 @@
-// Reads the wall-clock digits straight from the stored string, ignoring any
-// "Z"/offset, so no timezone conversion can happen.
+import { REPORT_TIME_ZONE } from './reportTime'
+
 const WALL = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2}))?/
+const EXPLICIT_TIME_ZONE = /(?:Z|[+-]\d{2}:?\d{2})$/i
 
 const parts = (v) => {
   if (!v) return null
   if (typeof v === 'string') {
     const m = v.match(WALL)
-    if (m) return { y: +m[1], mo: +m[2], d: +m[3], h: +m[4], mi: +m[5], s: +(m[6] || 0) }
+    if (m && !EXPLICIT_TIME_ZONE.test(v)) {
+      return { y: +m[1], mo: +m[2], d: +m[3], h: +m[4], mi: +m[5], s: +(m[6] || 0) }
+    }
   }
   const dt = new Date(v)
   if (isNaN(dt)) return null
-  return { y: dt.getFullYear(), mo: dt.getMonth() + 1, d: dt.getDate(), h: dt.getHours(), mi: dt.getMinutes(), s: dt.getSeconds() }
+  const zoned = new Intl.DateTimeFormat('en-US', {
+    timeZone: REPORT_TIME_ZONE,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(dt)
+  const values = Object.fromEntries(zoned.map(({ type, value }) => [type, value]))
+  return {
+    y: Number(values.year),
+    mo: Number(values.month),
+    d: Number(values.day),
+    h: Number(values.hour),
+    mi: Number(values.minute),
+    s: Number(values.second),
+  }
 }
 
-// Local Date object carrying the stored wall-clock values (safe for formatDisplayDate)
+// Local Date object carrying the report-timezone values for existing date formatters.
 export const saleDate = (v) => {
   const p = parts(v)
   return p ? new Date(p.y, p.mo - 1, p.d, p.h, p.mi, p.s) : null
