@@ -17,6 +17,7 @@ import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns'
 import AppDatePicker from '../../../../components/date/AppDatePicker'
 import RouteGuard from '../../../../components/auth/RouteGuard'
 import { saleDate } from '../../../../utils/saleTime'
+import { reportMonthStart, reportToday } from '../../../../utils/reportTime'
 import { fetchShiftSessionsReport, updateShiftSessionCash, createShiftCashMovement } from '../../../store/slices/shiftsSlice'
 
 const fmt = (v, d = 0) => Number(v || 0).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d })
@@ -31,8 +32,6 @@ const toStr = (d) => {
   }
   return d
 }
-const today = () => new Date()
-const som = () => { const d = new Date(); d.setDate(1); d.setHours(0, 0, 0, 0); return d }
 const fmtDate = (value) => {
   if (!value) return '-'
   const d = saleDate(value)
@@ -68,7 +67,7 @@ function KpiCard({ label, value, sub, accent, icon }) {
 export default function ShiftCashReportPage() {
   const dispatch = useDispatch()
   const { shiftSessionsReport, shiftSessionsReportTotals, shiftSessionsReportLoading, error } = useSelector((s) => s.shifts)
-  const [filters, setFilters] = useState({ dateFrom: som(), dateTo: today(), status: 'all' })
+  const [filters, setFilters] = useState({ dateFrom: reportMonthStart(), dateTo: reportToday(), status: 'all' })
   const [search, setSearch] = useState('')
   const [editingSession, setEditingSession] = useState(null)
   const [savingCash, setSavingCash] = useState(false)

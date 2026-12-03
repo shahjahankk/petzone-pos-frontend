@@ -148,6 +148,14 @@ export const menuConfig = [
         order: 6,
       },
       {
+        id: 'financial-voucher-categories',
+        label: 'Financial Voucher Categories',
+        icon: <AccountBalanceWallet />,
+        path: '/dashboard/admin/financial-voucher-categories',
+        roles: ['ADMIN'],
+        order: 6.5,
+      },
+      {
         id: 'clinic-services',
         label: 'Clinic Services',
         icon: <MedicalServices />,

@@ -4,7 +4,7 @@ import AppDatePicker from '../../../../components/date/AppDatePicker'
 import { useEffect, useState, useCallback } from 'react'
   import { useDispatch, useSelector } from 'react-redux'
   import {
-    Box, Card, CardContent, Grid, Typography, Paper, Button,
+    Alert, Box, Card, CardContent, Grid, Typography, Paper, Button,
     FormControl, InputLabel, Select, MenuItem, TextField,
     Chip, Table, TableBody, TableCell, TableContainer, TableHead,
     TableRow, Menu, Divider, CircularProgress, LinearProgress, Tabs, Tab,
@@ -26,6 +26,7 @@ import { useEffect, useState, useCallback } from 'react'
   import { fetchSalesReports, fetchFinancialReports } from '../../../store/slices/reportsSlice'
 import { fetchActiveShift, fetchShiftSessionsReport } from '../../../store/slices/shiftsSlice'
   import RouteGuard from '../../../../components/auth/RouteGuard'
+  import { reportDaysAgo, reportMonthStart, reportToday } from '../../../../utils/reportTime'
 
   // ─── Formatters ───────────────────────────────────────────────────────────────
   const fmt    = (v, d = 0) => Number(v || 0).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d })
@@ -41,16 +42,12 @@ import { fetchActiveShift, fetchShiftSessionsReport } from '../../../store/slice
     }
     return d
   }
-  const today  = () => new Date()
-  const som    = () => { const d = new Date(); d.setDate(1); d.setHours(0,0,0,0); return d }
-  const ago    = (n) => new Date(Date.now() - n * 86400000)
-
   const PRESETS = {
-    today:      { label: 'Today',        from: today,        to: today },
-    this_month: { label: 'This Month',   from: som,          to: today },
-    last_7:     { label: 'Last 7 Days',  from: () => ago(7), to: today },
-    last_30:    { label: 'Last 30 Days', from: () => ago(30),to: today },
-    last_90:    { label: '3 Months',     from: () => ago(90),to: today },
+    today:      { label: 'Today',        from: reportToday,       to: reportToday },
+    this_month: { label: 'This Month',   from: reportMonthStart,  to: reportToday },
+    last_7:     { label: 'Last 7 Days',  from: () => reportDaysAgo(7), to: reportToday },
+    last_30:    { label: 'Last 30 Days', from: () => reportDaysAgo(30), to: reportToday },
+    last_90:    { label: '3 Months',     from: () => reportDaysAgo(90), to: reportToday },
     custom:     { label: 'Custom',       from: null,         to: null  },
   }
 
@@ -349,6 +346,8 @@ import { fetchActiveShift, fetchShiftSessionsReport } from '../../../store/slice
     dispatch(fetchShiftSessionsReport({
       dateFrom: toStr(filters.dateFrom),
       dateTo: toStr(filters.dateTo),
+      shift_start: toStr(filters.shiftStart),
+      shift_end: toStr(filters.shiftEnd),
       userId: filters.cashier !== 'all' ? filters.cashier : undefined,
       branchId: filters.branch !== 'all' ? filters.branch : undefined,
     }))
@@ -369,10 +368,24 @@ import { fetchActiveShift, fetchShiftSessionsReport } from '../../../store/slice
     const periodSessions  = Number(shiftTotals?.sessions) || 0
     const periodOpening   = Number(shiftTotals?.initial_cash) || 0
     const periodCashSales = Number(shiftTotals?.cash_sales) || 0
+    const hasCashReconciliationInputs = [
+      'cash_settlements',
+      'cash_refunds',
+      'cash_in_movements',
+      'cash_out_movements',
+    ].every((key) => shiftTotals?.[key] !== undefined && shiftTotals?.[key] !== null)
+    const periodCashSettlements = hasCashReconciliationInputs ? Number(shiftTotals.cash_settlements) || 0 : null
+    const periodCashRefunds = hasCashReconciliationInputs ? Number(shiftTotals.cash_refunds) || 0 : null
+    const periodCashIn = hasCashReconciliationInputs ? Number(shiftTotals.cash_in_movements) || 0 : null
+    const periodCashOut = hasCashReconciliationInputs ? Number(shiftTotals.cash_out_movements) || 0 : null
     const periodCashExpenses = Number(shiftTotals?.cash_expenses) || 0
-    const periodExpected  = Number(shiftTotals?.expected_cash) || 0
+    const periodExpected  = hasCashReconciliationInputs && shiftTotals?.expected_cash != null
+      ? Number(shiftTotals.expected_cash)
+      : null
     const periodClosing   = Number(shiftTotals?.final_cash) || 0
-    const periodDiff      = Number(shiftTotals?.cash_difference) || 0
+    const periodDiff      = hasCashReconciliationInputs && shiftTotals?.cash_difference != null
+      ? Number(shiftTotals.cash_difference)
+      : null
     const openingBalance  = periodSessions > 0
       ? periodOpening
       : (Number(activeShift.initial_cash) || 0)
@@ -664,24 +677,33 @@ import { fetchActiveShift, fetchShiftSessionsReport } from '../../../store/slice
                     </Typography>
                   </Box>
                   <Typography sx={{ fontSize:'.72rem', color:'text.secondary' }}>
-                    Live from shift sessions · {fmt(periodSessions)} session(s)
+                    Aggregated across {fmt(periodSessions)} shift session(s) · not a live drawer balance
                   </Typography>
                 </Box>
-                <Box sx={{ display:'grid', gridTemplateColumns:{ xs:'repeat(2,1fr)', sm:'repeat(3,1fr)', lg:'repeat(6,1fr)' }, gap:2 }}>
+                {!hasCashReconciliationInputs && (
+                  <Alert severity="warning" sx={{ mb: 2 }}>
+                    The report response is missing cash settlement, refund, and movement totals. Expected cash and difference are withheld until those inputs are available.
+                  </Alert>
+                )}
+                <Box sx={{ display:'grid', gridTemplateColumns:{ xs:'repeat(2,1fr)', sm:'repeat(3,1fr)', md:'repeat(4,1fr)', xl:'repeat(5,1fr)' }, gap:2 }}>
                   {[
                     { label:'Opening Cash',     value:periodOpening,   accent:'#6a1b9a', sub:'Entered at shift start' },
                     { label:'Shift Cash Sales', value:periodCashSales, accent:'#2e7d32', sub:'Collected during recorded shifts' },
+                    { label:'Cash Settlements', value:periodCashSettlements, accent:'#00897b', sub:'Cash collected against credit' },
+                    { label:'Cash Refunds', value:periodCashRefunds, accent:'#c62828', sub:'Cash paid back; shown as negative' },
+                    { label:'Cash In', value:periodCashIn, accent:'#1565c0', sub:'Approved cash added' },
+                    { label:'Cash Out', value:periodCashOut, accent:'#6d4c41', sub:'Approved cash removed' },
                     { label:'Cash Expenses', value:periodCashExpenses, accent:'#e65100', sub:'Approved cash vouchers in shift' },
-                    { label:'Expected in Drawer', value:periodExpected, accent:'#0288d1', sub:'Opening + sales − expenses' },
+                    { label:'Expected in Drawer', value:periodExpected, accent:'#0288d1', sub:'Opening + sales + settlements + signed cash changes − expenses' },
                     { label:'Closing Cash',     value:periodClosing,   accent:'#455a64', sub:'Entered at shift end' },
-                    { label:'Difference',       value:periodDiff,      accent:periodDiff < 0 ? '#c62828' : '#2e7d32', sub:periodDiff < 0 ? 'Short' : 'Over / balanced' },
+                    { label:'Difference',       value:periodDiff,      accent:periodDiff == null ? '#757575' : periodDiff < 0 ? '#c62828' : '#2e7d32', sub:'Closing − expected across sessions' },
                   ].map((item) => (
                     <Box key={item.label} sx={{ borderLeft:`3px solid ${item.accent}`, pl:1.5, py:.5 }}>
                       <Typography sx={{ fontSize:'.62rem', fontWeight:700, letterSpacing:.8, textTransform:'uppercase', color:'text.secondary' }}>
                         {item.label}
                       </Typography>
                       <Typography sx={{ fontWeight:800, fontSize:'1.05rem', color:item.accent, lineHeight:1.3 }}>
-                        {fmtPKR(item.value)}
+                        {item.value == null ? 'Not available' : fmtPKR(item.value)}
                       </Typography>
                       <Typography sx={{ fontSize:'.68rem', color:'text.secondary' }}>
                         {item.sub}
