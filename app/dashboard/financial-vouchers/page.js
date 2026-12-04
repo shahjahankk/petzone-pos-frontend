@@ -195,7 +195,6 @@ const FinancialVouchersPage = () => {
     reference: '',
     scopeType: '',
     scopeId: '',
-    shiftSessionId: '',
     notes: ''
   })
 
@@ -212,9 +211,6 @@ const FinancialVouchersPage = () => {
   const [warehouses, setWarehouses] = useState([])
   const [loadingBranches, setLoadingBranches] = useState(false)
   const [loadingWarehouses, setLoadingWarehouses] = useState(false)
-  const [shiftSessions, setShiftSessions] = useState([])
-  const [loadingShiftSessions, setLoadingShiftSessions] = useState(false)
-  const [shiftSessionsError, setShiftSessionsError] = useState('')
 
   const [formErrors, setFormErrors] = useState({})
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -268,40 +264,6 @@ const FinancialVouchersPage = () => {
       fetchWarehouses()
     }
   }, [formDialog.open, user.role, user.isSimulated])
-
-  useEffect(() => {
-    const isCashExpense = formDialog.open && formData.type === 'EXPENSE' && formData.paymentMethod === 'CASH'
-    if (!isCashExpense || !formData.scopeType || !formData.scopeId) {
-      setShiftSessions([])
-      setShiftSessionsError('')
-      setLoadingShiftSessions(false)
-      return
-    }
-
-    let active = true
-    const params = new URLSearchParams({ limit: '2000' })
-    params.set(formData.scopeType === 'BRANCH' ? 'branchId' : 'warehouseId', formData.scopeId)
-    setLoadingShiftSessions(true)
-    setShiftSessionsError('')
-
-    api.get(`/reports/shifts?${params.toString()}`)
-      .then((response) => {
-        if (active) setShiftSessions(Array.isArray(response.data.data) ? response.data.data : [])
-      })
-      .catch((requestError) => {
-        if (active) {
-          setShiftSessions([])
-          setShiftSessionsError(requestError.response?.data?.message || 'Failed to load shift sessions')
-        }
-      })
-      .finally(() => {
-        if (active) setLoadingShiftSessions(false)
-      })
-
-    return () => {
-      active = false
-    }
-  }, [formDialog.open, formData.type, formData.paymentMethod, formData.scopeType, formData.scopeId])
 
   // Fetch branches and warehouses for admin users on component load
   useEffect(() => {
@@ -374,7 +336,6 @@ const FinancialVouchersPage = () => {
       reference: '',
       scopeType: defaultScopeType,
       scopeId: defaultScopeId,
-      shiftSessionId: '',
       notes: ''
     })
     setFormDialog({ open: true, mode: 'create', voucher: null })
@@ -390,7 +351,6 @@ const FinancialVouchersPage = () => {
       reference: voucher.reference || '',
       scopeType: voucher.scopeType,
       scopeId: voucher.scopeId,
-      shiftSessionId: voucher.shiftSessionId ? String(voucher.shiftSessionId) : '',
       notes: voucher.notes || ''
     })
     setFormData({
@@ -403,7 +363,6 @@ const FinancialVouchersPage = () => {
       reference: voucher.reference || '',
       scopeType: voucher.scopeType,
       scopeId: voucher.scopeId,
-      shiftSessionId: voucher.shiftSessionId ? String(voucher.shiftSessionId) : '',
       notes: voucher.notes || ''
     })
     setFormDialog({ open: true, mode: 'edit', voucher })
@@ -465,8 +424,7 @@ const FinancialVouchersPage = () => {
     try {
       const submitData = {
         ...formData,
-        amount: parseFloat(formData.amount),
-        shiftSessionId: formData.shiftSessionId || null
+        amount: parseFloat(formData.amount)
       }
 
       // Add role-based scope data
@@ -1557,28 +1515,14 @@ const FinancialVouchersPage = () => {
           <Dialog 
             open={formDialog.open} 
             onClose={() => setFormDialog({ open: false, mode: 'create', voucher: null })}
-            maxWidth="md"
+            maxWidth="sm"
             fullWidth
           >
             <DialogTitle>
               {formDialog.mode === 'create' ? 'Create Financial Voucher' : 'Edit Financial Voucher'}
             </DialogTitle>
-            <DialogContent sx={{ minWidth: 800 }}>
-              <Box sx={{ mt: 1, mb: 2, p: 2, bgcolor: '#f5f9ff', border: '1px solid #e3f2fd', borderRadius: 2 }}>
-                <Typography sx={{ fontWeight: 700, fontSize: '.85rem', mb: 1, color: 'primary.main' }}>
-                  Voucher types (saved immediately — no admin approval)
-                </Typography>
-                <Typography variant="body2" sx={{ fontSize: '.8rem', color: 'text.secondary', mb: 0.6 }}>
-                  <strong>Income</strong> — Extra money coming in (not from POS sales), e.g. owner capital, service fee received, misc cash in. Adds to branch income.
-                </Typography>
-                <Typography variant="body2" sx={{ fontSize: '.8rem', color: 'text.secondary', mb: 0.6 }}>
-                  <strong>Expense</strong> — Money going out for running costs (rent, salary, utility, fare, supplies). Subtracted from Sales − Expenses / Net Profit on reports.
-                </Typography>
-                <Typography variant="body2" sx={{ fontSize: '.8rem', color: 'text.secondary' }}>
-                  <strong>Transfer</strong> — Moving cash between accounts/locations (e.g. cash drawer → bank, or branch float adjustment). Record of movement, not a sale or operating expense.
-                </Typography>
-              </Box>
-              <Grid container spacing={3} sx={{ mt: 0 }}>
+            <DialogContent>
+              <Grid container spacing={2} sx={{ mt: 0 }}>
                 <Grid item xs={12} sm={6} md={4}>
                   <FormControl fullWidth required size="small" error={!!formErrors.type} sx={{ minWidth: 240 }}>
                     <InputLabel>Type</InputLabel>
@@ -1588,8 +1532,7 @@ const FinancialVouchersPage = () => {
                         ...prev,
                         type: e.target.value,
                         categoryId: '',
-                        category: '',
-                        shiftSessionId: ''
+                        category: ''
                       }))}
                       label="Type"
                     >
@@ -1630,8 +1573,7 @@ const FinancialVouchersPage = () => {
                       value={formData.paymentMethod}
                       onChange={(e) => setFormData(prev => ({
                         ...prev,
-                        paymentMethod: e.target.value,
-                        shiftSessionId: ''
+                        paymentMethod: e.target.value
                       }))}
                       label="Payment Method"
                     >
@@ -1643,32 +1585,6 @@ const FinancialVouchersPage = () => {
                     </Select>
                   </FormControl>
                 </Grid>
-                {formData.type === 'EXPENSE' && formData.paymentMethod === 'CASH' && (
-                  <Grid item xs={12} sm={6} md={4}>
-                    <TextField
-                      select
-                      fullWidth
-                      size="small"
-                      label="Drawer shift (optional)"
-                      value={formData.shiftSessionId || ''}
-                      onChange={(e) => setFormData(prev => ({ ...prev, shiftSessionId: e.target.value }))}
-                      disabled={formDialog.mode === 'view'}
-                      helperText={
-                        shiftSessionsError ||
-                        (loadingShiftSessions
-                          ? 'Loading shift sessions...'
-                          : 'Select the shift whose drawer paid this expense. Leave unassigned if it was paid elsewhere.')
-                      }
-                    >
-                      <MenuItem value="">Unassigned / paid outside a shift drawer</MenuItem>
-                      {shiftSessions.map((session) => (
-                        <MenuItem key={session.id} value={String(session.id)}>
-                          {`${session.cashier_name || `User ${session.user_id}`} · ${session.shift_name || 'Shift'} · ${formatDate(session.actual_start_time, 'dd MMM yyyy HH:mm')}`}
-                        </MenuItem>
-                      ))}
-                    </TextField>
-                  </Grid>
-                )}
                 <Grid item xs={12} sm={6} md={4}>
                   <TextField
                     fullWidth
@@ -1682,7 +1598,7 @@ const FinancialVouchersPage = () => {
                     helperText={formErrors.amount}
                   />
                 </Grid>
-                <Grid item xs={12} sm={6} md={4}>
+                {user.role === 'ADMIN' && !user.isSimulated && <Grid item xs={12} sm={6}>
                   <FormControl fullWidth required error={!!formErrors.scopeType}>
                     <InputLabel>Scope Type</InputLabel>
                     <Select
@@ -1691,8 +1607,7 @@ const FinancialVouchersPage = () => {
                         setFormData(prev => ({ 
                           ...prev, 
                           scopeType: e.target.value,
-                          scopeId: '', // Clear scope ID when scope type changes
-                          shiftSessionId: ''
+                          scopeId: ''
                         }))
                       }}
                       label="Scope Type"
@@ -1712,9 +1627,9 @@ const FinancialVouchersPage = () => {
                       </Typography>
                     )}
                   </FormControl>
-                </Grid>
-                <Grid item xs={12} sm={6} md={4}>
-                  {user.role === 'ADMIN' && !user.isSimulated ? (
+                </Grid>}
+                {user.role === 'ADMIN' && !user.isSimulated && <Grid item xs={12} sm={6}>
+                  {
                     <Autocomplete
                       fullWidth
                       options={formData.scopeType === 'BRANCH' ? branches : warehouses}
@@ -1726,8 +1641,7 @@ const FinancialVouchersPage = () => {
                       onChange={(event, newValue) => {
                         setFormData(prev => ({ 
                           ...prev, 
-                          scopeId: newValue ? newValue.id.toString() : '',
-                          shiftSessionId: ''
+                          scopeId: newValue ? newValue.id.toString() : ''
                         }))
                       }}
                       loading={formData.scopeType === 'BRANCH' ? loadingBranches : loadingWarehouses}
@@ -1764,35 +1678,8 @@ const FinancialVouchersPage = () => {
                         />
                       )}
                     />
-                  ) : (
-                  <TextField
-                    fullWidth
-                    required
-                    label="Scope ID"
-                    value={formData.scopeId}
-                    onChange={(e) => setFormData(prev => ({ ...prev, scopeId: e.target.value, shiftSessionId: '' }))}
-                    placeholder="Enter branch or warehouse name"
-                    error={!!formErrors.scopeId}
-                    helperText={
-                      formErrors.scopeId || 
-                      ((user.role === 'CASHIER' || user.role === 'WAREHOUSE_KEEPER' || user.isSimulated) ? 
-                        'Auto-filled based on your role' : 
-                        'Enter branch or warehouse name')
-                    }
-                    disabled={user.role === 'CASHIER' || user.role === 'WAREHOUSE_KEEPER' || user.isSimulated}
-                  />
-                  )}
-                </Grid>
-                <Grid item xs={12}>
-                  <TextField
-                    fullWidth
-                    label="Description"
-                    multiline
-                    rows={3}
-                    value={formData.description}
-                    onChange={(e) => setFormData(prev => ({ ...prev, description: e.target.value }))}
-                  />
-                </Grid>
+                  }
+                </Grid>}
                 <Grid item xs={12} sm={6} md={4}>
                   <TextField
                     fullWidth
@@ -1800,16 +1687,6 @@ const FinancialVouchersPage = () => {
                     value={formData.reference}
                     onChange={(e) => setFormData(prev => ({ ...prev, reference: e.target.value }))}
                     placeholder="Invoice number, receipt reference, etc."
-                  />
-                </Grid>
-                <Grid item xs={12} sm={6} md={4}>
-                  <TextField
-                    fullWidth
-                    label="Notes"
-                    multiline
-                    rows={2}
-                    value={formData.notes}
-                    onChange={(e) => setFormData(prev => ({ ...prev, notes: e.target.value }))}
                   />
                 </Grid>
               </Grid>
