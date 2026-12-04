@@ -377,7 +377,6 @@ function POSTerminal() {
   const [tabCounter, setTabCounter] = useState(1)
 
   const [barcodeInput, setBarcodeInput] = useState('')
-  const [addQuantity, setAddQuantity] = useState('1')
   const [quantityDrafts, setQuantityDrafts] = useState({})
   const [manualInput, setManualInput] = useState('')
   const [isScanning, setIsScanning] = useState(false)
@@ -471,7 +470,7 @@ function POSTerminal() {
   const currentCart = useMemo(() => {
     return currentTab?.cart || []
   }, [currentTab])
-  const quantityToAdd = normalizeQuantity(addQuantity, 1)
+  const quantityToAdd = 1
   const getQuantityDraftKey = (productId) => `${activeTabId}:${productId}`
 
   const updateCurrentTab = useCallback((updates) => {
@@ -3128,16 +3127,6 @@ Amount Paid: ${fmtNum(paymentAmount || total)}
                 <MenuItem key={category.id} value={category.id}>{category.label}</MenuItem>
               ))}
             </TextField>
-            <TextField
-              size="small"
-              type="number"
-              label="Add Qty"
-              value={addQuantity}
-              onChange={(event) => setAddQuantity(event.target.value)}
-              onBlur={(event) => setAddQuantity(String(readQuantityInput(event.target, 1)))}
-              inputProps={{ min: 0.01, step: 0.01, inputMode: 'decimal' }}
-              sx={{ width: 100 }}
-            />
           </Box>
 
           <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
@@ -3708,21 +3697,21 @@ Amount Paid: ${fmtNum(paymentAmount || total)}
             </Typography>
 
             <TableContainer sx={{ flex: 1, overflow: 'auto' }}>
-              <Table stickyHeader size="small" sx={{ '& .MuiTableCell-root': { fontSize: '0.8rem', py: 0.5 } }}>
+              <Table stickyHeader size="small" sx={{ tableLayout: 'fixed', '& .MuiTableCell-root': { fontSize: '0.8rem', py: 0.5 } }}>
                 <TableHead>
                   <TableRow>
-                    <TableCell sx={{ fontFamily: 'monospace', fontWeight: 'bold', minWidth: 120, width: '30%' }}>Item</TableCell>
-                    <TableCell sx={{ fontFamily: 'monospace', fontWeight: 'bold', minWidth: 60, width: '15%' }}>Price</TableCell>
-                    <TableCell sx={{ fontFamily: 'monospace', fontWeight: 'bold', minWidth: 140, width: '15%' }}>Qty</TableCell>
-                    <TableCell sx={{ fontFamily: 'monospace', fontWeight: 'bold', minWidth: 50, width: '10%' }}>Disc</TableCell>
-                    <TableCell sx={{ fontFamily: 'monospace', fontWeight: 'bold', minWidth: 60, width: '15%' }}>Total</TableCell>
-                    <TableCell sx={{ fontFamily: 'monospace', fontWeight: 'bold', minWidth: 50, width: '10%' }}>Act</TableCell>
+                    <TableCell sx={{ fontFamily: 'monospace', fontWeight: 'bold', minWidth: 120, width: '28%' }}>Item</TableCell>
+                    <TableCell align="center" sx={{ fontFamily: 'monospace', fontWeight: 'bold', minWidth: 80, width: '15%' }}>Price</TableCell>
+                    <TableCell align="center" sx={{ fontFamily: 'monospace', fontWeight: 'bold', minWidth: 150, width: '22%' }}>Qty</TableCell>
+                    <TableCell align="center" sx={{ fontFamily: 'monospace', fontWeight: 'bold', minWidth: 80, width: '12%' }}>Disc</TableCell>
+                    <TableCell align="right" sx={{ fontFamily: 'monospace', fontWeight: 'bold', minWidth: 75, width: '13%' }}>Total</TableCell>
+                    <TableCell align="center" sx={{ fontFamily: 'monospace', fontWeight: 'bold', minWidth: 55, width: '10%' }}>Act</TableCell>
                   </TableRow>
                 </TableHead>
                 <TableBody>
                   {currentCart.map((item) => (
                     <TableRow key={item.id} sx={{ '&:hover': { bgcolor: alpha(theme.palette.primary.main, 0.1) } }}>
-                      <TableCell sx={{ fontFamily: 'monospace', minWidth: 120, width: '30%' }}>
+                      <TableCell sx={{ fontFamily: 'monospace', minWidth: 120, width: '28%' }}>
                         <Box>
                           <Typography variant="body2" sx={{ fontWeight: 'medium', wordBreak: 'break-word' }}>
                             {item.name}
@@ -3737,10 +3726,10 @@ Amount Paid: ${fmtNum(paymentAmount || total)}
                           </Typography>
                         </Box>
                       </TableCell>
-                      <TableCell sx={{ fontFamily: 'monospace', minWidth: 60, width: '15%', textAlign: 'right' }}>
+                      <TableCell align="center" sx={{ fontFamily: 'monospace', minWidth: 80, width: '15%' }}>
                         <Tooltip title="Click to edit price" placement="top">
                           <TextField
-                            size="small" type="number" label="Price"
+                            size="small" type="number"
                             value={parseFloat(item.customPrice !== null && item.customPrice !== undefined ? item.customPrice : item.price || 0).toFixed(2).replace(/\.00$/, '')}
                             onChange={(e) => updateItemPrice(item.id, e.target.value)}
                             inputProps={{ min: 0, step: 0.01, style: { fontFamily: 'monospace', fontSize: '0.8rem', textAlign: 'right' }, inputMode: 'decimal' }}
@@ -3756,7 +3745,7 @@ Amount Paid: ${fmtNum(paymentAmount || total)}
                           <IconButton size="small" onClick={() => resetItemPrice(item.id)} sx={{ p: 0.5, fontSize: '0.7rem', color: '#ffc107', '&:hover': { backgroundColor: '#fff3cd' } }} title="Reset to default price">↶</IconButton>
                         )}
                       </TableCell>
-                      <TableCell sx={{ minWidth: 140, width: '15%' }}>
+                      <TableCell align="center" sx={{ minWidth: 150, width: '22%' }}>
                         <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 0.5 }}>
                           <IconButton size="small" onClick={() => updateQuantity(item.id, item.quantity - 1)} sx={{ bgcolor: theme.palette.error.light, color: 'white', '&:hover': { bgcolor: theme.palette.error.main } }}><RemoveIcon fontSize="small" /></IconButton>
                           <TextField
@@ -3778,7 +3767,7 @@ Amount Paid: ${fmtNum(paymentAmount || total)}
                           <IconButton size="small" onClick={() => updateQuantity(item.id, item.quantity + 1)} sx={{ bgcolor: theme.palette.success.light, color: 'white', '&:hover': { bgcolor: theme.palette.success.main } }}><AddIcon fontSize="small" /></IconButton>
                         </Box>
                       </TableCell>
-                      <TableCell sx={{ fontFamily: 'monospace', minWidth: 50, width: '10%', textAlign: 'right' }}>
+                      <TableCell align="center" sx={{ fontFamily: 'monospace', minWidth: 80, width: '12%' }}>
                         <TextField
                           size="small" type="number"
                           value={parseFloat(item.discount || 0).toFixed(2).replace(/\.00$/, '')}
@@ -3787,10 +3776,10 @@ Amount Paid: ${fmtNum(paymentAmount || total)}
                           sx={{ width: '80px', '& .MuiInputBase-input': { fontSize: '0.8rem', py: 0.5 }, '& input[type=number]': { MozAppearance: 'textfield' }, '& input[type=number]::-webkit-outer-spin-button': { WebkitAppearance: 'none', margin: 0 }, '& input[type=number]::-webkit-inner-spin-button': { WebkitAppearance: 'none', margin: 0 } }}
                         />
                       </TableCell>
-                      <TableCell sx={{ fontFamily: 'monospace', minWidth: 60, width: '15%', textAlign: 'right', fontWeight: 'bold' }}>
+                      <TableCell align="right" sx={{ fontFamily: 'monospace', minWidth: 75, width: '13%', fontWeight: 'bold' }}>
                         {((parseFloat(item.customPrice !== null && item.customPrice !== undefined ? item.customPrice : item.price || 0) * item.quantity) - parseFloat(item.discount || 0)).toFixed(2).replace(/\.00$/, '')}
                       </TableCell>
-                      <TableCell sx={{ minWidth: 50, width: '10%', textAlign: 'center' }}>
+                      <TableCell align="center" sx={{ minWidth: 55, width: '10%' }}>
                         <IconButton size="small" color="error" onClick={() => removeFromCart(item.id)} sx={{ bgcolor: alpha(theme.palette.error.main, 0.1), '&:hover': { bgcolor: alpha(theme.palette.error.main, 0.2) } }}>
                           <DeleteIcon fontSize="small" />
                         </IconButton>
