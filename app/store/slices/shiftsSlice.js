@@ -1,12 +1,6 @@
 import { createSlice, createAsyncThunk } from '@reduxjs/toolkit'
 import api from '../../../utils/axios'
 
-const getShiftErrorMessage = (error, fallback) => {
-  const data = error?.response?.data
-  if (typeof data === 'string' && data.trim()) return data
-  return data?.message || data?.error || error?.message || fallback
-}
-
 // Async thunks for Shift Management
 export const fetchShifts = createAsyncThunk(
   'shifts/fetchShifts',
@@ -148,7 +142,7 @@ export const startShift = createAsyncThunk(
       })
       return response.data
     } catch (error) {
-      return rejectWithValue(getShiftErrorMessage(error, 'Failed to start shift'))
+      return rejectWithValue(error.response?.data?.message || 'Failed to start shift')
     }
   }
 )
@@ -163,7 +157,7 @@ export const endShift = createAsyncThunk(
       })
       return response.data
     } catch (error) {
-      return rejectWithValue(getShiftErrorMessage(error, 'Failed to end shift'))
+      return rejectWithValue(error.response?.data?.message || 'Failed to end shift')
     }
   }
 )
@@ -223,12 +217,9 @@ export const fetchShiftSessionsReport = createAsyncThunk(
 
 export const updateShiftSessionCash = createAsyncThunk(
   'shifts/updateShiftSessionCash',
-  async ({ sessionId, initialCash, finalCash }, { rejectWithValue }) => {
+  async ({ sessionId, ...cashAmounts }, { rejectWithValue }) => {
     try {
-      const payload = {}
-      if (initialCash !== undefined) payload.initialCash = initialCash
-      if (finalCash !== undefined) payload.finalCash = finalCash
-      const response = await api.patch(`/shifts/sessions/${sessionId}/cash`, payload)
+      const response = await api.patch(`/shifts/sessions/${sessionId}/cash`, cashAmounts)
       return response.data
     } catch (error) {
       return rejectWithValue(error.response?.data?.message || 'Failed to update shift cash')
@@ -238,14 +229,9 @@ export const updateShiftSessionCash = createAsyncThunk(
 
 export const createShiftCashMovement = createAsyncThunk(
   'shifts/createShiftCashMovement',
-  async ({ shiftSessionId, direction, amount, reason, reference, scopeType, scopeId, userId }, { rejectWithValue }) => {
+  async (movement, { rejectWithValue }) => {
     try {
-      const payload = { shiftSessionId, direction, amount, reason }
-      if (reference !== undefined) payload.reference = reference
-      if (scopeType !== undefined) payload.scopeType = scopeType
-      if (scopeId !== undefined) payload.scopeId = scopeId
-      if (userId !== undefined) payload.userId = userId
-      const response = await api.post('/shifts/cash-movements', payload)
+      const response = await api.post('/shifts/cash-movements', movement)
       return response.data
     } catch (error) {
       return rejectWithValue(error.response?.data?.message || 'Failed to record cash movement')
@@ -568,12 +554,6 @@ const shiftsSlice = createSlice({
         if (state.shiftSessionsReportRequestId !== action.meta.requestId) return
         state.shiftSessionsReportLoading = false
         state.shiftSessionsReportRequestId = null
-        state.error = action.payload
-      })
-      .addCase(updateShiftSessionCash.rejected, (state, action) => {
-        state.error = action.payload
-      })
-      .addCase(createShiftCashMovement.rejected, (state, action) => {
         state.error = action.payload
       })
   },

@@ -1,13 +1,13 @@
 'use client'
 import { formatDisplayDate } from '../../../utils/displayDates'
-import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
+import { useState, useEffect, useCallback, useMemo } from 'react'
 import { useSelector, useDispatch } from 'react-redux'
 import DashboardLayout from '../../../components/layout/DashboardLayout'
 import RouteGuard from '../../../components/auth/RouteGuard'
 import EntityFormDialog from '../../../components/crud/EntityFormDialog'
 import ConfirmationDialog from '../../../components/crud/ConfirmationDialog'
 import { usePermissions } from '../../../hooks/usePermissions'
-import { fetchReturns, createReturn, updateReturn, deleteReturn, returnIdempotencyKey } from '../../store/slices/returnsSlice'
+import { fetchReturns, createReturn, updateReturn, deleteReturn } from '../../store/slices/returnsSlice'
 import { fetchInventory } from '../../store/slices/inventorySlice'
 import { fetchWarehouseSettings } from '../../store/slices/warehousesSlice'
 import { fetchBranchSettings } from '../../store/slices/branchesSlice'
@@ -48,7 +48,6 @@ import {
 } from '@mui/material'
 import {
   Add,
-  ArrowBack,
   Refresh,
   Receipt,
   TrendingDown,
@@ -152,8 +151,6 @@ const ReturnsPage = () => {
   const handleToastClose = useCallback(() => {
     setToast((prev) => ({ ...prev, open: false }))
   }, [])
-  const invoiceSearchTimerRef = useRef(null)
-  const submitKeyRef = useRef(null)
 
   // Check if user can manage returns based on role and settings
   // isActualAdmin always has full access even during simulation
@@ -221,8 +218,6 @@ const ReturnsPage = () => {
 
   const validationSchema = yup.object({
     saleId: yup.number().required('Sale ID is required').min(1, 'Sale ID must be valid'),
-    type: yup.string().oneOf(['REFUND', 'EXCHANGE']),
-    refundMethod: yup.string().oneOf(['CASH', 'CARD_REFUND', 'STORE_CREDIT', 'EXCHANGE']),
     reason: yup.string().required('Reason is required').max(500, 'Reason cannot exceed 500 characters'),
     notes: yup.string().max(500, 'Notes cannot exceed 500 characters'),
     items: yup.array().min(1, 'At least one item is required').of(
@@ -282,11 +277,6 @@ const ReturnsPage = () => {
     items: [{ productName: '', quantity: 1, refundAmount: 0 }]
   })
 
-  // Exchange replacement items
-  const [exchangeItems, setExchangeItems] = useState([
-    { productName: '', inventoryItemId: null, sku: null, quantity: 1, unitPrice: 0, lineTotal: 0 },
-  ])
-
   // Product search state
   const [productSearchResults, setProductSearchResults] = useState({})
   const [productSearchLoading, setProductSearchLoading] = useState({})
@@ -345,15 +335,9 @@ const ReturnsPage = () => {
     }
   }, [dispatch, user, buildFetchParams, initialized])
 
-  const handleCreate = async (data) => {
-    const idempotencyKey = submitKeyRef.current || returnIdempotencyKey()
-    submitKeyRef.current = idempotencyKey
-    try {
-      await dispatch(createReturn({ __returnRequest: true, data, idempotencyKey }))
-    } finally {
-      submitKeyRef.current = null
-      setOpenDialog(false)
-    }
+  const handleCreate = (data) => {
+    dispatch(createReturn(data))
+    setOpenDialog(false)
   }
 
   // Handle view return details
@@ -395,18 +379,12 @@ const ReturnsPage = () => {
             const quantity = field === 'quantity' ? parseFloat(value) || 0 : parseFloat(item.quantity) || 0
             let unitPrice = 0
 
-            if (field === 'productName' && typeof value === 'object') {
-              unitPrice = parseFloat(value.unitPrice || value.price || value.sellingPrice) || 0
-              updatedItem.productName = value.itemName || value.name
-              updatedItem.inventoryItemId = value.inventoryItemId || value.inventory_item_id || null
-              updatedItem.sku = value.sku || null
+            if (field === 'productName' && typeof value === 'object' && value.sellingPrice) {
+              unitPrice = parseFloat(value.sellingPrice) || 0
+              updatedItem.productName = value.name
             } else if (field === 'productName' && productSearchResults[index]) {
               const product = productSearchResults[index].find(p => p.name === value)
-              if (product) {
-                unitPrice = parseFloat(product.sellingPrice) || 0
-                updatedItem.inventoryItemId = product.id
-                updatedItem.sku = product.sku || null
-              }
+              if (product) unitPrice = parseFloat(product.sellingPrice) || 0
             } else {
               const invoiceItem = invoiceItems.find(inv => inv.itemName === updatedItem.productName || inv.name === updatedItem.productName)
               if (invoiceItem) {
@@ -503,35 +481,30 @@ const ReturnsPage = () => {
   }
 
   // Search invoice by invoice number
-  const searchInvoice = async (invoiceNumber, excludeReturnId = editingEntity?.id) => {
+  const searchInvoice = async (invoiceNumber) => {
     if (!invoiceNumber || invoiceNumber.trim().length < 3) {
       setInvoiceItems([])
       setSelectedInvoice(null)
-      return null
+      return
     }
     setInvoiceSearchLoading(true)
     try {
-      const params = new URLSearchParams({ invoiceNumber: invoiceNumber.trim() })
-      if (excludeReturnId) params.set('excludeReturnId', String(excludeReturnId))
-      const response = await api.get(`/sales/search?${params.toString()}`)
+      const response = await api.get(`/sales/search?invoiceNumber=${encodeURIComponent(invoiceNumber.trim())}`)
       const data = response.data
       if (data.success && data.data && data.data.length > 0) {
         const sale = data.data[0]
         setSelectedInvoice(sale)
         setInvoiceItems(sale.items || [])
         setReturnForm(prev => ({ ...prev, saleId: sale.id }))
-        return sale
       } else {
         setInvoiceItems([])
         setSelectedInvoice(null)
         showToast('Invoice not found. Please check the invoice number.', 'warning')
-        return null
       }
     } catch (error) {
       setInvoiceItems([])
       setSelectedInvoice(null)
       showToast('Error searching for invoice. Please try again.', 'error')
-      return null
     } finally {
       setInvoiceSearchLoading(false)
     }
@@ -539,19 +512,7 @@ const ReturnsPage = () => {
 
   // Add item from invoice to return form
   const addInvoiceItem = (invoiceItem) => {
-    const availableQuantity = Number(invoiceItem.remainingReturnableQuantity ?? invoiceItem.quantity) || 0
-    const itemKeyMatches = (item) => (invoiceItem.inventoryItemId &&
-      Number(item.inventoryItemId) === Number(invoiceItem.inventoryItemId)) ||
-      (invoiceItem.sku && item.sku === invoiceItem.sku) ||
-      item.productName === (invoiceItem.itemName || invoiceItem.name)
-    const selectedQuantity = returnForm.items
-      .filter(itemKeyMatches)
-      .reduce((sum, item) => sum + (Number(item.quantity) || 0), 0)
-    if (availableQuantity <= 0 || (editingEntity && selectedQuantity + 1 > availableQuantity + 0.001)) {
-      showToast(`Only ${availableQuantity} unit(s) are available to return`, 'warning')
-      return
-    }
-    const quantity    = editingEntity ? 1 : availableQuantity
+    const quantity    = parseFloat(invoiceItem.quantity) || 1
     const unitPrice   = parseFloat(invoiceItem.unitPrice) || parseFloat(invoiceItem.price) || 0
     const refundAmount = quantity * unitPrice
     const newItem = {
@@ -559,32 +520,15 @@ const ReturnsPage = () => {
       inventoryItemId: invoiceItem.inventoryItemId || invoiceItem.inventory_item_id || null,
       sku: invoiceItem.sku || null,
       quantity,
-      remainingReturnableQuantity: availableQuantity,
       refundAmount: refundAmount.toFixed(2)
     }
-    setReturnForm(prev => {
-      if (!editingEntity) return { ...prev, items: [...prev.items, newItem] }
-
-      const itemIndex = prev.items.findIndex((item) =>
-        (newItem.inventoryItemId && Number(item.inventoryItemId) === Number(newItem.inventoryItemId)) ||
-        (newItem.sku && item.sku === newItem.sku) ||
-        item.productName === newItem.productName
-      )
-      if (itemIndex < 0) return { ...prev, items: [...prev.items, newItem] }
-
-      const items = prev.items.map((item, index) => {
-        if (index !== itemIndex) return item
-        const nextQuantity = (parseFloat(item.quantity) || 0) + 1
-        return { ...item, quantity: nextQuantity, refundAmount: (nextQuantity * unitPrice).toFixed(2) }
-      })
-      return { ...prev, items }
-    })
+    setReturnForm(prev => ({ ...prev, items: [...prev.items, newItem] }))
   }
 
   // Add all items from invoice to return form
   const addAllInvoiceItems = (invoiceItems) => {
-    const allItems = invoiceItems.filter(item => Number(item.remainingReturnableQuantity ?? item.quantity) > 0).map(invoiceItem => {
-      const quantity    = Number(invoiceItem.remainingReturnableQuantity ?? invoiceItem.quantity) || 0
+    const allItems = invoiceItems.map(invoiceItem => {
+      const quantity    = parseFloat(invoiceItem.quantity) || 1
       const unitPrice   = parseFloat(invoiceItem.unitPrice) || parseFloat(invoiceItem.price) || 0
       const refundAmount = quantity * unitPrice
       return {
@@ -595,10 +539,6 @@ const ReturnsPage = () => {
         refundAmount: refundAmount.toFixed(2)
       }
     })
-    if (allItems.length === 0) {
-      showToast('All items on this invoice have already been returned', 'warning')
-      return
-    }
     setReturnForm(prev => ({ ...prev, items: allItems }))
   }
 
@@ -610,48 +550,12 @@ const ReturnsPage = () => {
   }
 
   const removeItem = (index) => {
-    setReturnForm(prev => ({
-      ...prev,
-      items: prev.items.filter((_, i) => i !== index)
-    }))
-  }
-
-  const handleExchangeItemChange = (index, field, value) => {
-    setExchangeItems(prev => prev.map((item, i) => {
-      if (i !== index) return item
-      const updated = { ...item, [field]: value }
-      if (field === 'productName' && typeof value === 'object') {
-        updated.productName = value.itemName || value.name || value.productName || ''
-        updated.inventoryItemId = value.inventoryItemId || value.id || null
-        updated.sku = value.sku || null
-        updated.unitPrice = Number(value.unitPrice ?? value.sellingPrice ?? value.price ?? 0)
-      } else if (field === 'productName' && productSearchResults[`exchange-${index}`]) {
-        const product = productSearchResults[`exchange-${index}`].find(p =>
-          (p.name || p.itemName) === value || p.sku === value
-        )
-        if (product) {
-          updated.inventoryItemId = product.inventoryItemId || product.id || null
-          updated.sku = product.sku || null
-          updated.unitPrice = Number(product.unitPrice ?? product.sellingPrice ?? product.price ?? 0)
-        }
-      } else if (field === 'productName') {
-        updated.inventoryItemId = null
-        updated.sku = null
-      }
-      updated.lineTotal = (Number(updated.quantity) || 0) * (Number(updated.unitPrice) || 0)
-      return updated
-    }))
-  }
-
-  const addExchangeItem = () => {
-    setExchangeItems(prev => [
-      ...prev,
-      { productName: '', inventoryItemId: null, sku: null, quantity: 1, unitPrice: 0, lineTotal: 0 },
-    ])
-  }
-
-  const removeExchangeItem = (index) => {
-    setExchangeItems(prev => prev.filter((_, i) => i !== index))
+    if (returnForm.items.length > 1) {
+      setReturnForm(prev => ({
+        ...prev,
+        items: prev.items.filter((_, i) => i !== index)
+      }))
+    }
   }
 
   const handleCreateReturn = async () => {
@@ -665,47 +569,24 @@ const ReturnsPage = () => {
     )
     if (validItems.length === 0) { showToast('Please add at least one item to return', 'warning'); return }
 
-    const isExchange = returnForm.type === 'EXCHANGE'
-    const validExchangeItems = exchangeItems.filter(item =>
-      item.inventoryItemId &&
-      item.productName && item.productName.trim() !== '' &&
-      Number(item.quantity) > 0
-    )
-    if (isExchange && validExchangeItems.length === 0) {
-      showToast('Please add at least one replacement product for an exchange', 'warning')
-      return
-    }
-
     const returnData = {
       saleId: parseInt(returnForm.saleId),
       reason: returnForm.reason.trim(),
       notes:  returnForm.notes || '',
-      type: isExchange ? 'EXCHANGE' : 'REFUND',
-      refundMethod: isExchange ? 'EXCHANGE' : (returnForm.refundMethod || 'CASH'),
       items: validItems.map(item => ({
         productName: item.productName.trim(),
         inventoryItemId: item.inventoryItemId || null,
         sku: item.sku || null,
         quantity: parseFloat(item.quantity),
         refundAmount: parseFloat(item.refundAmount)
-      })),
-      ...(isExchange ? {
-        exchangeItems: validExchangeItems.map(item => ({
-          inventoryItemId: Number(item.inventoryItemId),
-          quantity: Number(item.quantity),
-        })),
-      } : {}),
+      }))
     }
 
-    const idempotencyKey = submitKeyRef.current || returnIdempotencyKey()
-    submitKeyRef.current = idempotencyKey
-    const result = await dispatch(createReturn({ __returnRequest: true, data: returnData, idempotencyKey }))
-    submitKeyRef.current = null
+    const result = await dispatch(createReturn(returnData))
     if (createReturn.fulfilled.match(result)) {
       showToast('Return created successfully', 'success')
       setOpenDialog(false)
-      setReturnForm({ saleId: '', reason: '', notes: '', type: 'REFUND', refundMethod: 'CASH', items: [{ productName: '', quantity: 1, refundAmount: 0 }] })
-      setExchangeItems([{ productName: '', inventoryItemId: null, sku: null, quantity: 1, unitPrice: 0, lineTotal: 0 }])
+      setReturnForm({ saleId: '', reason: '', notes: '', items: [{ productName: '', quantity: 1, refundAmount: 0 }] })
       dispatch(fetchReturns(buildFetchParams()))
     } else if (createReturn.rejected.match(result)) {
       const err      = result.payload || result.error
@@ -715,83 +596,10 @@ const ReturnsPage = () => {
     }
   }
 
-  const handleEditReturn = async (returnItem) => {
-    try {
-      const response = await api.get(`/sales/returns/${returnItem.id}`)
-      if (!response.data.success) throw new Error('Failed to load return details')
-      const detail = response.data.data
-      const saleId = detail.original_sale_id || returnItem.original_sale_id || ''
-
-      setEditingEntity(detail)
-      setSelectedInvoice(null)
-      setInvoiceItems([])
-      setReturnForm({
-        saleId,
-        reason: detail.reason || '',
-        notes: detail.notes || '',
-        type: detail.type || 'REFUND',
-        refundMethod: detail.refundMethod || detail.refund_method || 'CASH',
-        items: (detail.items || []).map((item) => ({
-          productName: item.productName || item.itemName || item.name || '',
-          inventoryItemId: item.inventoryItemId || item.inventory_item_id || null,
-          sku: item.sku || null,
-          quantity: Number(item.quantity) || 0,
-          refundAmount: Number(item.refundAmount ?? item.refund_amount) || 0,
-        })),
-      })
-      setExchangeItems((detail.exchangeItems || []).length ? detail.exchangeItems.map((item) => ({
-        productName: item.itemName || item.name || item.productName || '',
-        inventoryItemId: item.inventoryItemId || item.inventory_item_id || null,
-        sku: item.sku || null,
-        quantity: Number(item.quantity) || 0,
-        unitPrice: Number(item.unitPrice ?? item.unit_price) || 0,
-        lineTotal: Number(item.lineTotal ?? item.line_total) || 0,
-      })) : [{ productName: '', inventoryItemId: null, sku: null, quantity: 1, unitPrice: 0, lineTotal: 0 }])
-      setOpenDialog(true)
-      const sale = await searchInvoice(detail.invoice_no || String(saleId), detail.id)
-      if (sale) {
-        setReturnForm(prev => ({
-          ...prev,
-          items: prev.items.map((returnLine) => {
-            const invoiceLine = sale.items.find((line) =>
-              (returnLine.inventoryItemId && Number(returnLine.inventoryItemId) === Number(line.inventoryItemId)) ||
-              (returnLine.sku && returnLine.sku === line.sku) ||
-              returnLine.productName === (line.itemName || line.name)
-            )
-            return invoiceLine
-              ? { ...returnLine, remainingReturnableQuantity: invoiceLine.remainingReturnableQuantity }
-              : returnLine
-          }),
-        }))
-      }
-    } catch (error) {
-      showToast(error.response?.data?.message || error.message || 'Failed to load return details', 'error')
-      setEditingEntity(null)
-      setOpenDialog(false)
-    }
-  }
-
   const handleUpdate = async () => {
-    const validItems = returnForm.items.filter(item =>
-      item.productName && item.productName.trim() !== '' &&
-      Number(item.quantity) > 0
-    )
-    if (validItems.length === 0) {
-      showToast('Add at least one product with a quantity greater than zero', 'warning')
-      return
-    }
-
     const updateData = {
-      reason: returnForm.reason,
       notes: returnForm.notes || '',
       status: editingEntity?.status || 'COMPLETED',
-      items: validItems.map(item => ({
-        productName: item.productName.trim(),
-        inventoryItemId: item.inventoryItemId || null,
-        sku: item.sku || null,
-        quantity: Number(item.quantity),
-        refundAmount: Number(item.refundAmount) || 0,
-      })),
     }
 
     const result = await dispatch(updateReturn({ id: editingEntity.id, data: updateData }))
@@ -799,8 +607,7 @@ const ReturnsPage = () => {
       showToast('Return updated successfully', 'success')
       setOpenDialog(false)
       setEditingEntity(null)
-      setReturnForm({ saleId: '', reason: '', notes: '', type: 'REFUND', refundMethod: 'CASH', items: [{ productName: '', quantity: 1, refundAmount: 0 }] })
-      setExchangeItems([{ productName: '', inventoryItemId: null, sku: null, quantity: 1, unitPrice: 0, lineTotal: 0 }])
+      setReturnForm({ saleId: '', reason: '', notes: '', items: [{ productName: '', quantity: 1, refundAmount: 0 }] })
       dispatch(fetchReturns(buildFetchParams()))
     } else if (updateReturn.rejected.match(result)) {
       const err      = result.payload || result.error
@@ -1156,7 +963,20 @@ const ReturnsPage = () => {
                                   </IconButton>
                                 </Tooltip>
                                 <Tooltip title="Edit">
-                                  <IconButton size="small" color="primary" onClick={() => handleEditReturn(returnItem)}>
+                                  <IconButton
+                                    size="small"
+                                    color="primary"
+                                    onClick={() => {
+                                      setEditingEntity(returnItem)
+                                      setReturnForm({
+                                        saleId: returnItem.original_sale_id || returnItem.sale_id || '',
+                                        reason: returnItem.reason || '',
+                                        notes:  returnItem.notes  || '',
+                                        items:  returnItem.items  || [{ productName: '', quantity: 1, refundAmount: 0 }]
+                                      })
+                                      setOpenDialog(true)
+                                    }}
+                                  >
                                     <Edit />
                                   </IconButton>
                                 </Tooltip>
@@ -1204,22 +1024,14 @@ const ReturnsPage = () => {
                     <TextField
                       fullWidth label="Sale ID / Invoice Number" type="text"
                       value={returnForm.saleId}
-                      disabled={Boolean(editingEntity)}
                       onChange={(e) => {
-                        const value = e.target.value
-                        handleReturnFormChange('saleId', value)
-                        if (invoiceSearchTimerRef.current) clearTimeout(invoiceSearchTimerRef.current)
-                        if (value.trim().length >= 3) {
-                          invoiceSearchTimerRef.current = setTimeout(() => searchInvoice(value), 350)
-                        } else {
-                          setInvoiceItems([])
-                          setSelectedInvoice(null)
-                        }
+                        handleReturnFormChange('saleId', e.target.value)
+                        setInvoiceItems([])
+                        setSelectedInvoice(null)
                       }}
                       onKeyDown={(e) => {
                         if (e.key === 'Enter') {
                           e.preventDefault()
-                          if (invoiceSearchTimerRef.current) clearTimeout(invoiceSearchTimerRef.current)
                           searchInvoice(e.currentTarget.value)
                         }
                       }}
@@ -1231,15 +1043,15 @@ const ReturnsPage = () => {
                       }}
                       required
                     />
-                    {selectedInvoice && (selectedInvoice.customer_name || selectedInvoice.customerName || selectedInvoice.customerInfo?.name) && (
+                    {selectedInvoice && (selectedInvoice.customer_name || selectedInvoice.customerName) && (
                       <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
                         Customer:{' '}
                         <Typography component="span" variant="body2" fontWeight="medium" color="text.primary">
-                          {selectedInvoice.customer_name || selectedInvoice.customerName || selectedInvoice.customerInfo?.name}
+                          {selectedInvoice.customer_name || selectedInvoice.customerName}
                         </Typography>
-                        {(selectedInvoice.customer_phone || selectedInvoice.customerPhone || selectedInvoice.customerInfo?.phone) && (
+                        {(selectedInvoice.customer_phone || selectedInvoice.customerPhone) && (
                           <Typography component="span" variant="body2" color="text.secondary">
-                            {' '}({selectedInvoice.customer_phone || selectedInvoice.customerPhone || selectedInvoice.customerInfo?.phone})
+                            {' '}({selectedInvoice.customer_phone || selectedInvoice.customerPhone})
                           </Typography>
                         )}
                       </Typography>
@@ -1271,39 +1083,6 @@ const ReturnsPage = () => {
                       </Select>
                     </FormControl>
                   </Grid>
-                  {!editingEntity && (
-                    <>
-                      <Grid item xs={12} sm={4}>
-                        <FormControl fullWidth>
-                          <InputLabel>Return Type</InputLabel>
-                          <Select
-                            value={returnForm.type || 'REFUND'}
-                            onChange={(e) => handleReturnFormChange('type', e.target.value)}
-                            label="Return Type"
-                          >
-                            <MenuItem value="REFUND">Refund</MenuItem>
-                            <MenuItem value="EXCHANGE">Exchange</MenuItem>
-                          </Select>
-                        </FormControl>
-                      </Grid>
-                      {returnForm.type === 'REFUND' && (
-                        <Grid item xs={12} sm={4}>
-                          <FormControl fullWidth>
-                            <InputLabel>Refund Method</InputLabel>
-                            <Select
-                              value={returnForm.refundMethod || 'CASH'}
-                              onChange={(e) => handleReturnFormChange('refundMethod', e.target.value)}
-                              label="Refund Method"
-                            >
-                              <MenuItem value="CASH">Cash</MenuItem>
-                              <MenuItem value="CARD_REFUND">Card Refund</MenuItem>
-                              <MenuItem value="STORE_CREDIT">Store Credit</MenuItem>
-                            </Select>
-                          </FormControl>
-                        </Grid>
-                      )}
-                    </>
-                  )}
                   <Grid item xs={12}>
                     <TextField
                       fullWidth label="Notes" multiline rows={3}
@@ -1313,14 +1092,14 @@ const ReturnsPage = () => {
                   </Grid>
 
                   {/* Invoice Items Section */}
-                  {selectedInvoice && (
+                  {selectedInvoice && invoiceItems.length > 0 && (
                     <Grid item xs={12}>
                       <Box sx={{ mt: 2, p: 2, bgcolor: 'primary.light', borderRadius: 1 }}>
                         <Typography variant="h6" sx={{ mb: 2, color: 'white' }}>
                           📋 Invoice Items - {selectedInvoice.invoice_no}
-                          {(selectedInvoice.customer_name || selectedInvoice.customerName || selectedInvoice.customerInfo?.name) && (
+                          {(selectedInvoice.customer_name || selectedInvoice.customerName) && (
                             <Typography component="span" variant="body1" sx={{ display: 'block', mt: 0.5, fontWeight: 'normal', opacity: 0.95 }}>
-                              Customer: {selectedInvoice.customer_name || selectedInvoice.customerName || selectedInvoice.customerInfo?.name}
+                              Customer: {selectedInvoice.customer_name || selectedInvoice.customerName}
                             </Typography>
                           )}
                         </Typography>
@@ -1328,55 +1107,35 @@ const ReturnsPage = () => {
                           <Typography variant="body2" sx={{ color: 'white' }}>
                             Select items to return (click to add to return form):
                           </Typography>
-                          {!editingEntity && <Button
+                          <Button
                             variant="contained" color="secondary" size="small" startIcon={<Add />}
                             onClick={() => addAllInvoiceItems(invoiceItems)}
-                            disabled={invoiceItems.length === 0}
                             sx={{ bgcolor: 'white', color: 'primary.main', '&:hover': { bgcolor: 'grey.100' } }}
                           >
                             Add All Items ({invoiceItems.length})
-                          </Button>}
+                          </Button>
                         </Box>
-                        {invoiceItems.length === 0 ? (
-                          <Typography variant="body2" sx={{ color: 'white', opacity: 0.9 }}>
-                            This invoice has no line items to return (or items could not be loaded).
-                          </Typography>
-                        ) : (
-                          <Grid container spacing={1}>
-                            {invoiceItems.map((item, index) => (
-                              <Grid item xs={12} sm={6} md={4} key={index}>
-                                {(() => {
-                                  const availableQuantity = Number(item.remainingReturnableQuantity ?? item.quantity) || 0
-                                  const alreadyReturnedQuantity = Number(item.alreadyReturnedQuantity) || 0
-                                  return (
-                                <Card
-                                  sx={{
-                                    cursor: availableQuantity > 0 ? 'pointer' : 'not-allowed',
-                                    bgcolor: 'white', opacity: availableQuantity > 0 ? 1 : 0.55,
-                                    '&:hover': availableQuantity > 0 ? { bgcolor: 'grey.100' } : undefined,
-                                    transition: 'background-color 0.2s'
-                                  }}
-                                  onClick={() => availableQuantity > 0 && addInvoiceItem(item)}
-                                >
-                                  <CardContent sx={{ p: 1.5 }}>
-                                    <Typography variant="body2" fontWeight="bold" noWrap>{item.itemName || item.name}</Typography>
-                                    <Typography variant="caption" color="text.secondary">SKU: {item.sku}</Typography>
-                                    <Typography variant="body2" sx={{ mt: 0.5 }}>
-                                      Sold {item.quantity} · {editingEntity ? 'Other returns' : 'Already returned'} {alreadyReturnedQuantity} · Available {availableQuantity}
-                                    </Typography>
-                                    <Typography variant="caption" color="primary" sx={{ mt: 0.5, display: 'block' }}>
-                                      {availableQuantity > 0
-                                        ? (editingEntity ? 'Click to add one available unit' : 'Click to return available quantity')
-                                        : 'Fully returned'}
-                                    </Typography>
-                                  </CardContent>
-                                </Card>
-                                  )
-                                })()}
-                              </Grid>
-                            ))}
-                          </Grid>
-                        )}
+                        <Grid container spacing={1}>
+                          {invoiceItems.map((item, index) => (
+                            <Grid item xs={12} sm={6} md={4} key={index}>
+                              <Card
+                                sx={{ cursor: 'pointer', bgcolor: 'white', '&:hover': { bgcolor: 'grey.100' }, transition: 'background-color 0.2s' }}
+                                onClick={() => addInvoiceItem(item)}
+                              >
+                                <CardContent sx={{ p: 1.5 }}>
+                                  <Typography variant="body2" fontWeight="bold" noWrap>{item.itemName || item.name}</Typography>
+                                  <Typography variant="caption" color="text.secondary">SKU: {item.sku}</Typography>
+                                  <Typography variant="body2" sx={{ mt: 0.5 }}>
+                                    Qty: {item.quantity} × {(parseFloat(item.unitPrice) || 0).toFixed(2).replace(/\.00$/, '')} = ${(parseFloat(item.total) || 0).toFixed(2).replace(/\.00$/, '')}
+                                  </Typography>
+                                  <Typography variant="caption" color="primary" sx={{ mt: 0.5, display: 'block' }}>
+                                    Click to add to return
+                                  </Typography>
+                                </CardContent>
+                              </Card>
+                            </Grid>
+                          ))}
+                        </Grid>
                       </Box>
                     </Grid>
                   )}
@@ -1396,18 +1155,16 @@ const ReturnsPage = () => {
                         <Grid item xs={12} sm={9} md={9}>
                           <Autocomplete
                             sx={{ '& .MuiInputBase-root': { minWidth: 240 } }}
-                            freeSolo={!editingEntity}
-                            options={editingEntity ? invoiceItems : (productSearchResults[index] || [])}
+                            freeSolo
+                            options={productSearchResults[index] || []}
                             getOptionLabel={(option) => {
                               if (typeof option === 'string') return option
-                              const name = option.itemName || option.name || option.productName || ''
-                              const price = option.unitPrice ?? option.sellingPrice ?? option.price ?? 0
-                              return `${name} (${option.sku || ''}) - ${price}`
+                              return `${option.name} (${option.sku}) - ${option.sellingPrice}`
                             }}
                             value={item.productName}
                             onInputChange={(event, newValue) => {
                               handleItemChange(index, 'productName', newValue)
-                              if (!editingEntity && newValue && newValue.length >= 2) searchProducts(newValue, index)
+                              if (newValue && newValue.length >= 2) searchProducts(newValue, index)
                             }}
                             onChange={(event, newValue) => {
                               if (newValue && typeof newValue === 'object') handleItemChange(index, 'productName', newValue)
@@ -1452,100 +1209,15 @@ const ReturnsPage = () => {
                           />
                         </Grid>
                         <Grid item xs={12} sm={1}>
-                          <Tooltip title="Remove from this return">
-                            <IconButton
-                              onClick={() => removeItem(index)}
-                              size="small"
-                              aria-label="Remove item from this return"
-                              sx={{ color: '#f9a825', '&:hover': { bgcolor: '#fff8e1' } }}
-                            >
-                              <ArrowBack fontSize="small" />
-                            </IconButton>
-                          </Tooltip>
+                          <IconButton onClick={() => removeItem(index)} disabled={returnForm.items.length === 1} color="error" size="small">
+                            <Delete />
+                          </IconButton>
                         </Grid>
                       </Grid>
                     </CardContent>
                   </Card>
                 ))}
               </Box>
-
-              {returnForm.type === 'EXCHANGE' && !editingEntity && (
-                <Box sx={{ mt: 3 }}>
-                  <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
-                    <Typography variant="h6">Replacement Items</Typography>
-                    <Button startIcon={<Add />} onClick={addExchangeItem} variant="outlined">Add Product</Button>
-                  </Box>
-                  {exchangeItems.map((item, index) => (
-                    <Card key={`exchange-${index}`} sx={{ mb: 2 }}>
-                      <CardContent>
-                        <Grid container spacing={2} alignItems="center">
-                          <Grid item xs={12} sm={7}>
-                            <Autocomplete
-                              freeSolo
-                              options={productSearchResults[`exchange-${index}`] || []}
-                              getOptionLabel={(option) => {
-                                if (typeof option === 'string') return option
-                                const name = option.itemName || option.name || option.productName || ''
-                                const price = option.unitPrice ?? option.sellingPrice ?? option.price ?? 0
-                                return `${name} (${option.sku || ''}) - ${price}`
-                              }}
-                              value={item.productName}
-                              onInputChange={(event, newValue) => {
-                                handleExchangeItemChange(index, 'productName', newValue)
-                                if (newValue && newValue.length >= 2) searchProducts(newValue, `exchange-${index}`)
-                              }}
-                              onChange={(event, newValue) => {
-                                if (newValue && typeof newValue === 'object') handleExchangeItemChange(index, 'productName', newValue)
-                              }}
-                              loading={productSearchLoading[`exchange-${index}`]}
-                              renderInput={(params) => (
-                                <TextField
-                                  {...params} label="Replacement Product" placeholder="Search product name or SKU" fullWidth
-                                  InputProps={{
-                                    ...params.InputProps,
-                                    endAdornment: (
-                                      <>
-                                        {productSearchLoading[`exchange-${index}`] ? <CircularProgress color="inherit" size={20} /> : null}
-                                        {params.InputProps.endAdornment}
-                                      </>
-                                    ),
-                                  }}
-                                />
-                              )}
-                            />
-                          </Grid>
-                          <Grid item xs={12} sm={2}>
-                            <TextField
-                              fullWidth label="Quantity" type="number"
-                              value={item.quantity}
-                              onChange={(e) => handleExchangeItemChange(index, 'quantity', e.target.value)}
-                            />
-                          </Grid>
-                          <Grid item xs={12} sm={2}>
-                            <TextField
-                              fullWidth label="Current Price" type="number"
-                              value={item.unitPrice}
-                              onChange={(e) => handleExchangeItemChange(index, 'unitPrice', e.target.value)}
-                            />
-                          </Grid>
-                          <Grid item xs={12} sm={1}>
-                            <Tooltip title="Remove replacement product">
-                              <IconButton onClick={() => removeExchangeItem(index)} size="small" aria-label="Remove replacement product">
-                                <ArrowBack fontSize="small" />
-                              </IconButton>
-                            </Tooltip>
-                          </Grid>
-                          <Grid item xs={12}>
-                            <Typography variant="caption" color="text.secondary">
-                              Line total: ${(Number(item.lineTotal) || 0).toFixed(2)}
-                            </Typography>
-                          </Grid>
-                        </Grid>
-                      </CardContent>
-                    </Card>
-                  ))}
-                </Box>
-              )}
 
               {/* Total Refund Summary */}
               <Box sx={{ mt: 3, p: 2, bgcolor: 'background.paper', borderRadius: 1, border: '1px solid', borderColor: 'divider' }}>
@@ -1571,7 +1243,7 @@ const ReturnsPage = () => {
               <Button onClick={() => {
                 setOpenDialog(false)
                 setEditingEntity(null)
-                setReturnForm({ saleId: '', reason: '', notes: '', type: 'REFUND', refundMethod: 'CASH', items: [{ productName: '', quantity: 1, refundAmount: 0 }] })
+                setReturnForm({ saleId: '', reason: '', notes: '', items: [{ productName: '', quantity: 1, refundAmount: 0 }] })
               }}>
                 Cancel
               </Button>
@@ -1646,26 +1318,6 @@ const ReturnsPage = () => {
                             ${parseFloat(returnDetails.total_refund || 0).toFixed(2)}
                           </Typography>
                         </Grid>
-                        {(returnDetails.type === 'EXCHANGE' || returnDetails.exchangeItems?.length > 0) && (
-                          <>
-                            <Grid item xs={12} sm={6}>
-                              <Typography variant="body2" color="text.secondary">Type:</Typography>
-                              <Typography variant="body1" fontWeight="medium">Exchange</Typography>
-                            </Grid>
-                            <Grid item xs={12} sm={6}>
-                              <Typography variant="body2" color="text.secondary">Replacement Total:</Typography>
-                              <Typography variant="body1" fontWeight="medium">
-                                ${parseFloat(returnDetails.replacementTotal ?? returnDetails.replacement_total ?? 0).toFixed(2)}
-                              </Typography>
-                            </Grid>
-                            <Grid item xs={12} sm={6}>
-                              <Typography variant="body2" color="text.secondary">Price Difference:</Typography>
-                              <Typography variant="body1" fontWeight="medium" color={(returnDetails.priceDifference ?? 0) > 0 ? 'error.main' : 'success.main'}>
-                                ${parseFloat(returnDetails.priceDifference ?? returnDetails.price_difference ?? 0).toFixed(2)}
-                              </Typography>
-                            </Grid>
-                          </>
-                        )}
                         <Grid item xs={12} sm={6}>
                           <Typography variant="body2" color="text.secondary">Return Date:</Typography>
                           <Typography variant="body1" fontWeight="medium">
