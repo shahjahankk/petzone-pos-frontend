@@ -13,7 +13,7 @@ import { useEffect, useState, useCallback } from 'react'
   import {
     Refresh, FilterList, Download, TrendingUp, TrendingDown,
     AttachMoney, Receipt, Assessment, CalendarToday,
-    BarChart as BarIcon, PieChart as PieIcon, Person, ShoppingCart,
+    BarChart as BarIcon, Person, ShoppingCart,
     AccountBalance, CreditCard, Warning, CheckCircle, SwapHoriz, Cashier,
     PhoneAndroid,
   } from '@mui/icons-material'
@@ -54,7 +54,6 @@ import { fetchActiveShift, fetchShiftSessionsReport } from '../../../store/slice
 
   const ML = { CASH:'Cash', CARD:'Card', CREDIT_CARD:'Card', FULLY_CREDIT:'Full Credit', PARTIAL:'Partial', FULL_PAYMENT:'Full Payment', OUTSTANDING_SETTLEMENT:'Settlement' }
   const MC = { CASH:'#2e7d32', CARD:'#1565c0', CREDIT_CARD:'#1565c0', FULLY_CREDIT:'#c62828', PARTIAL:'#e65100', FULL_PAYMENT:'#2e7d32', OUTSTANDING_SETTLEMENT:'#6a1b9a' }
-
   const TT = {
     contentStyle: { background:'#fff', border:'1px solid #e8e8e8', borderRadius:10, color:'#333', fontSize:13, boxShadow:'0 8px 32px rgba(0,0,0,0.12)', padding:'10px 14px' },
     labelStyle: { fontWeight:700, marginBottom:4 },
@@ -465,7 +464,6 @@ import { fetchActiveShift, fetchShiftSessionsReport } from '../../../store/slice
     const revByPeriod  = Array.isArray(fr.revenueByPeriod)        ? fr.revenueByPeriod        : []
     const topProducts  = Array.isArray(sr.topProducts)            ? sr.topProducts            : []
 
-    const piePM   = pmBreakdown.filter(m => displayedPmTotal(m) > 0).map(m => ({ name: ML[m.method]||m.method, value: displayedPmTotal(m), color: MC[m.method]||'#9e9e9e' }))
     const cfChart = salesByDate.map(d => ({ date: d.date?.slice(5)||'', collected: Number(d.collected||0), credit: Number(d.credit||0), total: Number(d.total||0) }))
     const periodStr = `${toStr(filters.dateFrom)||'—'} to ${toStr(filters.dateTo)||'—'}`
 
@@ -839,58 +837,7 @@ import { fetchActiveShift, fetchShiftSessionsReport } from '../../../store/slice
                     </ResponsiveContainer>}
               </Paper>
 
-              {/* ── Chart 2: Payment Methods — FULL WIDTH ───────────────────── */}
-              <Paper elevation={0} sx={{ border:'1px solid #f0f0f0', borderRadius:2.5, p:3.5, mb:3, bgcolor:'#fff' }}>
-                <SectionTitle title="Sales by Payment Method" icon={<PieIcon/>}/>
-                <Typography sx={{ mt:-1, mb:2, fontSize:'.72rem', color:'text.secondary' }}>
-                  Invoice value by payment method, not the cash actually collected{filters.includeClinic ? ' · includes clinic invoices' : ''}.
-                </Typography>
-                <Grid container spacing={4} alignItems="center">
-                  {/* Donut left */}
-                  <Grid item xs={12} md={4}>
-                    {piePM.length===0
-                      ? <Box sx={{ display:'flex', alignItems:'center', justifyContent:'center', height:260, color:'text.disabled' }}><Typography>No data</Typography></Box>
-                      : <ResponsiveContainer width="100%" height={280}>
-                          <PieChart>
-                            <Pie data={piePM} cx="50%" cy="50%" innerRadius={72} outerRadius={110} dataKey="value" paddingAngle={3} labelLine={false}>
-                              {piePM.map((e,i)=><Cell key={i} fill={e.color}/>)}
-                            </Pie>
-                            <Tooltip {...TT} formatter={v=>[`PKR ${fmt(v)}`,'']}/>
-                            <Legend iconSize={11} wrapperStyle={{ fontSize:13 }} iconType="circle"/>
-                          </PieChart>
-                        </ResponsiveContainer>}
-                  </Grid>
-                  {/* Cards right */}
-                  <Grid item xs={12} md={8}>
-                    <Grid container spacing={2}>
-                      {pmBreakdown.map((m,i)=>{
-                        const paymentTotal = displayedPmTotal(m)
-                        const pct = totalRevenueWithClinic>0?((paymentTotal/totalRevenueWithClinic)*100).toFixed(1):'0.0'
-                        const c   = MC[m.method]||'#9e9e9e'
-                        return (
-                          <Grid item xs={12} sm={6} key={i}>
-                            <Paper elevation={0} sx={{ p:2.5, borderRadius:2, border:'1px solid #f0f0f0', borderLeft:`4px solid ${c}`, bgcolor:'#fafafa' }}>
-                              <Box sx={{ display:'flex', justifyContent:'space-between', alignItems:'center', mb:.8 }}>
-                                <Typography sx={{ fontWeight:700, color:c, fontSize:'.88rem' }}>{ML[m.method]||m.method}</Typography>
-                                <Chip label={`${m.count} txn`} size="small" sx={{ fontSize:'.62rem', height:20, bgcolor:`${c}18`, color:c, fontWeight:700, borderRadius:1 }}/>
-                              </Box>
-                              <Typography sx={{ fontWeight:800, fontSize:'1.1rem' }}>PKR {fmt(paymentTotal)}</Typography>
-                              <Box sx={{ display:'flex', justifyContent:'space-between', mt:.8, mb:.6 }}>
-                                <Typography variant="caption" color="text.disabled">{pct}% of total revenue</Typography>
-                                {m.credit>0&&<Typography variant="caption" sx={{ color:'error.main', fontWeight:600 }}>Due: PKR {fmt(m.credit)}</Typography>}
-                              </Box>
-                              <LinearProgress variant="determinate" value={Math.min(parseFloat(pct),100)}
-                                sx={{ height:5, borderRadius:3, bgcolor:'#ececec', '& .MuiLinearProgress-bar':{ bgcolor:c, borderRadius:3 } }}/>
-                            </Paper>
-                          </Grid>
-                        )
-                      })}
-                    </Grid>
-                  </Grid>
-                </Grid>
-              </Paper>
-
-              {/* ── Chart 3: Daily Sales Trend — FULL WIDTH ─────────────────── */}
+              {/* ── Chart 2: Daily Sales Trend — FULL WIDTH ─────────────────── */}
               <Paper elevation={0} sx={{ border:'1px solid #f0f0f0', borderRadius:2.5, p:3.5, mb:3, bgcolor:'#fff' }}>
                 <SectionTitle title="Revenue Trend" icon={<TrendingUp/>}/>
                 {salesByDate.length===0
