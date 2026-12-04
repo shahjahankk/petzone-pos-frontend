@@ -73,6 +73,7 @@ import {
   CheckCircle as CheckIcon,
   Error as ErrorIcon,
   AccountBalance as OutstandingIcon,
+  AccessTime as AccessTimeIcon,
   CheckBox as CheckBoxIcon,
   CheckBoxOutlineBlank as CheckBoxOutlineBlankIcon,
   Inventory as InventoryIcon,
@@ -84,6 +85,7 @@ import RouteGuard from '../../../components/auth/RouteGuard'
 import PhysicalScanner from '../../../components/pos/PhysicalScanner'
 import { fetchInventory } from '../../store/slices/inventorySlice'
 import { createSale, fetchSales } from '../../store/slices/salesSlice'
+import { fetchActiveShift, startShift } from '../../store/slices/shiftsSlice'
 import {
   acquirePrinter,
   connectSystemPrinter,
@@ -215,6 +217,7 @@ function POSTerminal() {
   const router = useRouter()
 
   const { user: originalUser } = useSelector((state) => state.auth)
+  const activeShift = useSelector((state) => state.shifts.activeShift)
 
   const [urlParams, setUrlParams] = useState({})
   const [isAdminMode, setIsAdminMode] = useState(false)
@@ -290,6 +293,48 @@ function POSTerminal() {
     setToast((prev) => ({ ...prev, open: false }))
   }, [])
 
+  useEffect(() => {
+    if (!user?.id) return
+
+    let isCurrent = true
+    setIsCheckingShift(true)
+    dispatch(fetchActiveShift({ cashierId: user.id }))
+      .unwrap()
+      .catch((error) => {
+        if (isCurrent) {
+          showToast(typeof error === 'string' ? error : 'Could not load the current shift.', 'error')
+        }
+      })
+      .finally(() => {
+        if (isCurrent) setIsCheckingShift(false)
+      })
+
+    return () => {
+      isCurrent = false
+    }
+  }, [dispatch, showToast, user?.id, user?.role, user?.branchId, user?.warehouseId])
+
+  const handleStartShift = async () => {
+    const initialCash = Number(initialCashAmount)
+    if (!user || initialCashAmount.trim() === '' || !Number.isFinite(initialCash) || initialCash < 0) {
+      showToast('Enter a valid opening cash amount (zero or greater).', 'error')
+      return
+    }
+
+    setIsStartingShift(true)
+    try {
+      const shiftId = user.warehouseId ? 'shift-warehouse' : 'shift-branch'
+      const result = await dispatch(startShift({ shiftId, initialCash })).unwrap()
+      setShowStartShiftDialog(false)
+      setInitialCashAmount('')
+      showToast(result.resumed ? 'Resumed the existing shift.' : 'Shift opened successfully.', 'success')
+    } catch (error) {
+      showToast(typeof error === 'string' ? error : (error?.message || 'Failed to open shift.'), 'error')
+    } finally {
+      setIsStartingShift(false)
+    }
+  }
+
   const [tabs, setTabs] = useState([])
   const [activeTabId, setActiveTabId] = useState(null)
   const [tabCounter, setTabCounter] = useState(1)
@@ -324,6 +369,10 @@ function POSTerminal() {
   const [clinicServices, setClinicServices] = useState([])
   const [clinicCategories, setClinicCategories] = useState([])
   const [showSettings, setShowSettings] = useState(false)
+  const [showStartShiftDialog, setShowStartShiftDialog] = useState(false)
+  const [initialCashAmount, setInitialCashAmount] = useState('')
+  const [isStartingShift, setIsStartingShift] = useState(false)
+  const [isCheckingShift, setIsCheckingShift] = useState(false)
   const [showPrinterDialog, setShowPrinterDialog] = useState(false)
   const [showPrintDialog, setShowPrintDialog] = useState(false)
   const [isProcessingSale, setIsProcessingSale] = useState(false)
@@ -2917,6 +2966,29 @@ Amount Paid: ${fmtNum(paymentAmount || total)}
 
       <Box sx={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', bgcolor: 'grey.50', overflow: 'auto' }}>
 
+        <Paper sx={{ mb: 1, p: 1, bgcolor: theme.palette.background.default }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
+            <Typography variant="h6" sx={{ fontFamily: 'monospace' }}>POS Terminal</Typography>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+              <Chip
+                size="small"
+                color={activeShift ? 'success' : 'default'}
+                label={isCheckingShift ? 'Checking shift...' : activeShift ? `Shift open${activeShift.shift_name ? `: ${activeShift.shift_name}` : ''}` : 'No active shift'}
+              />
+              <Button
+                variant="contained"
+                color={activeShift ? 'success' : 'primary'}
+                size="small"
+                startIcon={<AccessTimeIcon />}
+                onClick={() => setShowStartShiftDialog(true)}
+                disabled={!user || isCheckingShift || Boolean(activeShift)}
+              >
+                {activeShift ? 'SHIFT OPEN' : 'OPEN SHIFT'}
+              </Button>
+            </Box>
+          </Box>
+        </Paper>
+
         {/* Search Bar — products + clinic services in one bill */}
         <Paper sx={{ mb: 1, p: 1, bgcolor: theme.palette.background.default, position: 'relative' }}>
           <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', mb: 1 }}>
@@ -3821,6 +3893,52 @@ Amount Paid: ${fmtNum(paymentAmount || total)}
             setSearchQuery('')
           }}
         />
+
+        <Dialog
+          open={showStartShiftDialog}
+          onClose={() => {
+            if (!isStartingShift) setShowStartShiftDialog(false)
+          }}
+          maxWidth="sm"
+          fullWidth
+        >
+          <DialogTitle sx={{ bgcolor: 'success.main', color: 'success.contrastText' }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+              <AccessTimeIcon />
+              <Typography variant="h6">Open Shift</Typography>
+            </Box>
+          </DialogTitle>
+          <DialogContent sx={{ mt: 2 }}>
+            <TextField
+              fullWidth
+              autoFocus
+              label="Initial Cash Amount"
+              type="number"
+              value={initialCashAmount}
+              onChange={(event) => setInitialCashAmount(event.target.value)}
+              inputProps={{ min: 0, step: 0.01 }}
+              placeholder="0.00"
+              sx={{ mb: 2 }}
+            />
+            <Alert severity="info">
+              Opening a shift for <b>{user?.name || user?.username || 'Cashier'}</b>. POS sales will be tracked in this shift.
+            </Alert>
+          </DialogContent>
+          <DialogActions sx={{ p: 2, gap: 1 }}>
+            <Button onClick={() => setShowStartShiftDialog(false)} disabled={isStartingShift}>
+              Cancel
+            </Button>
+            <Button
+              variant="contained"
+              color="success"
+              onClick={handleStartShift}
+              disabled={isStartingShift || initialCashAmount.trim() === '' || !Number.isFinite(Number(initialCashAmount)) || Number(initialCashAmount) < 0}
+              startIcon={isStartingShift ? <CircularProgress size={18} color="inherit" /> : <AccessTimeIcon />}
+            >
+              {isStartingShift ? 'Opening...' : 'Open Shift'}
+            </Button>
+          </DialogActions>
+        </Dialog>
 
         <Snackbar open={toast.open} autoHideDuration={4000} onClose={handleToastClose} anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}>
           <Alert onClose={handleToastClose} severity={toast.severity || 'info'} variant="filled" sx={{ width: '100%' }}>{toast.message}</Alert>

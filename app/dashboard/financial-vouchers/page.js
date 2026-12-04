@@ -125,7 +125,7 @@ const FinancialVouchersPage = () => {
   }
   const searchParams = useSearchParams()
   const { user: originalUser } = useSelector((state) => state.auth)
-  const { vouchers, categories, isLoading, error, success, pagination } = useSelector((state) => state.financialVouchers)
+  const { vouchers, categories, categoriesLoading, categoriesError, isLoading, error, success, pagination } = useSelector((state) => state.financialVouchers)
   
   // URL-based role switching
   const urlParams = useMemo(() => {
@@ -1618,7 +1618,9 @@ const FinancialVouchersPage = () => {
                       {activeVoucherTypeCategories.map(c => <MenuItem key={c.id} value={String(c.id)}>{c.name}</MenuItem>)}
                     </Select>
                     {formErrors.category && <Typography variant="caption" color="error" sx={{ mt: 0.5, ml: 2 }}>{formErrors.category}</Typography>}
-                    {formData.type && activeVoucherTypeCategories.length === 0 && <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5, ml: 2 }}>No categories for this type. Admin can add one.</Typography>}
+                    {categoriesLoading && <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5, ml: 2 }}>Loading categories...</Typography>}
+                    {categoriesError && <Typography variant="caption" color="error" sx={{ mt: 0.5, ml: 2 }}>{categoriesError}</Typography>}
+                    {!categoriesLoading && !categoriesError && formData.type && activeVoucherTypeCategories.length === 0 && <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5, ml: 2 }}>No active categories for this type. Admin can add one.</Typography>}
                   </FormControl>
                 </Grid>
                 <Grid item xs={12} sm={6} md={4}>

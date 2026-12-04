@@ -196,18 +196,18 @@ export const fetchShiftSessionsReport = createAsyncThunk(
       const queryParams = new URLSearchParams()
       const reportParams = {
         ...params,
-        branch: params.branch ?? params.branchId,
-        cashier: params.cashier ?? params.userId,
+        branchId: params.branchId ?? params.branch,
+        userId: params.userId ?? params.cashier,
       }
-      delete reportParams.branchId
-      delete reportParams.userId
+      delete reportParams.branch
+      delete reportParams.cashier
       Object.entries(reportParams).forEach(([key, value]) => {
         if (value !== undefined && value !== null && value !== '' && value !== 'all') {
           queryParams.append(key, value)
         }
       })
 
-      const response = await api.get(`/reports/shifts?${queryParams.toString()}`)
+      const response = await api.get(`/shifts/sessions?${queryParams.toString()}`)
       return response.data
     } catch (error) {
       return rejectWithValue(error.response?.data?.message || 'Failed to fetch shift cash report')

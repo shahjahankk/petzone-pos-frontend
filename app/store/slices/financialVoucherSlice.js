@@ -20,7 +20,7 @@ const transformVoucherData = (voucher) => ({
   shiftSessionId: voucher.shiftSessionId,
   userName: voucher.userName,
   userRole: voucher.userRole,
-  status: voucher.status,
+  status: String(voucher.status || '').toUpperCase(),
   approvedBy: voucher.approvedBy,
   approvedAt: voucher.approvedAt,
   notes: voucher.notes,
@@ -282,9 +282,64 @@ export const createFinancialAccount = createAsyncThunk(
   }
 )
 
+export const fetchFinancialVoucherCategories = createAsyncThunk(
+  'financialVouchers/fetchFinancialVoucherCategories',
+  async (filters = {}, { rejectWithValue }) => {
+    try {
+      const queryString = serializeFilters(filters)
+      const response = await api.get(`/financial-voucher-categories${queryString ? `?${queryString}` : ''}`)
+      return {
+        success: response.data.success,
+        data: Array.isArray(response.data.data) ? response.data.data : [],
+      }
+    } catch (error) {
+      return rejectWithValue(handleApiError(error))
+    }
+  }
+)
+
+export const createFinancialVoucherCategory = createAsyncThunk(
+  'financialVouchers/createFinancialVoucherCategory',
+  async (payload, { rejectWithValue }) => {
+    try {
+      const response = await api.post('/financial-voucher-categories', payload)
+      return { success: response.data.success, data: response.data.data }
+    } catch (error) {
+      return rejectWithValue(handleApiError(error))
+    }
+  }
+)
+
+export const updateFinancialVoucherCategory = createAsyncThunk(
+  'financialVouchers/updateFinancialVoucherCategory',
+  async ({ id, ...payload }, { rejectWithValue }) => {
+    try {
+      const response = await api.put(`/financial-voucher-categories/${id}`, payload)
+      return { success: response.data.success, data: response.data.data }
+    } catch (error) {
+      return rejectWithValue(handleApiError(error))
+    }
+  }
+)
+
+export const deleteFinancialVoucherCategory = createAsyncThunk(
+  'financialVouchers/deleteFinancialVoucherCategory',
+  async (id, { rejectWithValue }) => {
+    try {
+      const response = await api.delete(`/financial-voucher-categories/${id}`)
+      return { success: response.data.success, id }
+    } catch (error) {
+      return rejectWithValue(handleApiError(error))
+    }
+  }
+)
+
 // Initial state
 const initialState = {
   vouchers: [],
+  categories: [],
+  categoriesLoading: false,
+  categoriesError: null,
   selectedVoucher: null,
   financialSummary: [],
   dailySummary: [],
@@ -322,6 +377,20 @@ const financialVoucherSlice = createSlice({
   },
   extraReducers: (builder) => {
     builder
+      .addCase(fetchFinancialVoucherCategories.pending, (state) => {
+        state.categoriesLoading = true
+        state.categoriesError = null
+      })
+      .addCase(fetchFinancialVoucherCategories.fulfilled, (state, action) => {
+        state.categoriesLoading = false
+        state.categories = action.payload.data
+        state.categoriesError = null
+      })
+      .addCase(fetchFinancialVoucherCategories.rejected, (state, action) => {
+        state.categoriesLoading = false
+        state.categoriesError = action.payload
+      })
+
       // Fetch vouchers
       .addCase(fetchFinancialVouchers.pending, (state) => {
         state.isLoading = true
@@ -548,35 +617,3 @@ export const {
 } = financialVoucherSlice.actions
 
 export default financialVoucherSlice.reducer
-
-export const fetchFinancialVoucherCategories = createAsyncThunk(
-  'financialVouchers/fetchFinancialVoucherCategories',
-  async (filters = {}, { rejectWithValue }) => {
-    try {
-      const queryString = serializeFilters(filters)
-      const response = await api.get(`/financial-voucher-categories${queryString ? `?${queryString}` : ''}`)
-      return { success: response.data.success, data: response.data.data || [] }
-    } catch (error) { return rejectWithValue(handleApiError(error)) }
-  }
-)
-export const createFinancialVoucherCategory = createAsyncThunk(
-  'financialVouchers/createFinancialVoucherCategory',
-  async (payload, { rejectWithValue }) => {
-    try { const response = await api.post('/financial-voucher-categories', payload); return { success: response.data.success, data: response.data.data } }
-    catch (error) { return rejectWithValue(handleApiError(error)) }
-  }
-)
-export const updateFinancialVoucherCategory = createAsyncThunk(
-  'financialVouchers/updateFinancialVoucherCategory',
-  async ({ id, ...payload }, { rejectWithValue }) => {
-    try { const response = await api.put(`/financial-voucher-categories/${id}`, payload); return { success: response.data.success, data: response.data.data } }
-    catch (error) { return rejectWithValue(handleApiError(error)) }
-  }
-)
-export const deleteFinancialVoucherCategory = createAsyncThunk(
-  'financialVouchers/deleteFinancialVoucherCategory',
-  async (id, { rejectWithValue }) => {
-    try { const response = await api.delete(`/financial-voucher-categories/${id}`); return { success: response.data.success, id } }
-    catch (error) { return rejectWithValue(handleApiError(error)) }
-  }
-)
