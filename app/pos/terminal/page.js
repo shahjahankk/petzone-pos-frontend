@@ -85,7 +85,7 @@ import RouteGuard from '../../../components/auth/RouteGuard'
 import PhysicalScanner from '../../../components/pos/PhysicalScanner'
 import { fetchInventory } from '../../store/slices/inventorySlice'
 import { createSale, fetchSales } from '../../store/slices/salesSlice'
-import { fetchActiveShift, startShift } from '../../store/slices/shiftsSlice'
+import { endShift, fetchActiveShift, startShift } from '../../store/slices/shiftsSlice'
 import {
   acquirePrinter,
   connectSystemPrinter,
@@ -352,6 +352,26 @@ function POSTerminal() {
     }
   }
 
+  const handleEndShift = async () => {
+    const finalCash = Number(finalCashAmount)
+    if (!activeShift?.id || finalCashAmount.trim() === '' || !Number.isFinite(finalCash) || finalCash < 0) {
+      showToast('Enter a valid closing cash amount (zero or greater).', 'error')
+      return
+    }
+
+    setIsEndingShift(true)
+    try {
+      await dispatch(endShift({ sessionId: activeShift.id, finalCash })).unwrap()
+      setShowEndShiftDialog(false)
+      setFinalCashAmount('')
+      showToast('Shift ended successfully.', 'success')
+    } catch (error) {
+      showToast(typeof error === 'string' ? error : (error?.message || 'Failed to end shift.'), 'error')
+    } finally {
+      setIsEndingShift(false)
+    }
+  }
+
   const [tabs, setTabs] = useState([])
   const [activeTabId, setActiveTabId] = useState(null)
   const [tabCounter, setTabCounter] = useState(1)
@@ -389,8 +409,11 @@ function POSTerminal() {
   const [clinicCategories, setClinicCategories] = useState([])
   const [showSettings, setShowSettings] = useState(false)
   const [showStartShiftDialog, setShowStartShiftDialog] = useState(false)
+  const [showEndShiftDialog, setShowEndShiftDialog] = useState(false)
   const [initialCashAmount, setInitialCashAmount] = useState('')
+  const [finalCashAmount, setFinalCashAmount] = useState('')
   const [isStartingShift, setIsStartingShift] = useState(false)
+  const [isEndingShift, setIsEndingShift] = useState(false)
   const [isCheckingShift, setIsCheckingShift] = useState(false)
   const [showPrinterDialog, setShowPrinterDialog] = useState(false)
   const [showPrintDialog, setShowPrintDialog] = useState(false)
@@ -3013,13 +3036,13 @@ Amount Paid: ${fmtNum(paymentAmount || total)}
               />
               <Button
                 variant="contained"
-                color={activeShift ? 'success' : 'primary'}
+                color={activeShift ? 'error' : 'primary'}
                 size="small"
                 startIcon={<AccessTimeIcon />}
-                onClick={() => setShowStartShiftDialog(true)}
-                disabled={!user || isCheckingShift || Boolean(activeShift)}
+                onClick={() => activeShift ? setShowEndShiftDialog(true) : setShowStartShiftDialog(true)}
+                disabled={!user || isCheckingShift || (activeShift ? !activeShift.id : false)}
               >
-                {activeShift ? 'SHIFT OPEN' : 'OPEN SHIFT'}
+                {activeShift ? 'END SHIFT' : 'OPEN SHIFT'}
               </Button>
             </Box>
           </Box>
@@ -3997,6 +4020,52 @@ Amount Paid: ${fmtNum(paymentAmount || total)}
               startIcon={isStartingShift ? <CircularProgress size={18} color="inherit" /> : <AccessTimeIcon />}
             >
               {isStartingShift ? 'Opening...' : 'Open Shift'}
+            </Button>
+          </DialogActions>
+        </Dialog>
+
+        <Dialog
+          open={showEndShiftDialog}
+          onClose={() => {
+            if (!isEndingShift) setShowEndShiftDialog(false)
+          }}
+          maxWidth="sm"
+          fullWidth
+        >
+          <DialogTitle sx={{ bgcolor: 'error.main', color: 'error.contrastText' }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+              <AccessTimeIcon />
+              <Typography variant="h6">End Shift</Typography>
+            </Box>
+          </DialogTitle>
+          <DialogContent sx={{ mt: 2 }}>
+            <TextField
+              fullWidth
+              autoFocus
+              label="Closing Cash Amount"
+              type="number"
+              value={finalCashAmount}
+              onChange={(event) => setFinalCashAmount(event.target.value)}
+              inputProps={{ min: 0, step: 0.01 }}
+              placeholder="0.00"
+              sx={{ mb: 2 }}
+            />
+            <Alert severity="info">
+              Count the cash in the drawer and enter the actual closing amount to finish this shift.
+            </Alert>
+          </DialogContent>
+          <DialogActions sx={{ p: 2, gap: 1 }}>
+            <Button onClick={() => setShowEndShiftDialog(false)} disabled={isEndingShift}>
+              Cancel
+            </Button>
+            <Button
+              variant="contained"
+              color="error"
+              onClick={handleEndShift}
+              disabled={isEndingShift || finalCashAmount.trim() === '' || !Number.isFinite(Number(finalCashAmount)) || Number(finalCashAmount) < 0 || !activeShift?.id}
+              startIcon={isEndingShift ? <CircularProgress size={18} color="inherit" /> : <AccessTimeIcon />}
+            >
+              {isEndingShift ? 'Ending...' : 'End Shift'}
             </Button>
           </DialogActions>
         </Dialog>
