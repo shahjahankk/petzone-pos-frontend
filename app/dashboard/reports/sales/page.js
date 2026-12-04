@@ -309,6 +309,7 @@ import { fetchActiveShift, fetchShiftSessionsReport } from '../../../store/slice
     const liveActiveShift = shiftsState.activeShift || null
     const shiftTotals = shiftsState.shiftSessionsReportTotals || {}
     const shiftSessionsReport = Array.isArray(shiftsState.shiftSessionsReport) ? shiftsState.shiftSessionsReport : []
+    const shiftReportError = shiftsState.shiftSessionsReportError || null
 
     const [activeTab, setActiveTab] = useState(0)
     const [exportAnchor, setExportAnchor] = useState(null)
@@ -368,6 +369,7 @@ import { fetchActiveShift, fetchShiftSessionsReport } from '../../../store/slice
     const periodSessions  = Number(shiftTotals?.sessions) || 0
     const periodOpening   = shiftTotals?.initial_cash == null ? null : Number(shiftTotals.initial_cash) || 0
     const periodCashSales = Number(shiftTotals?.cash_sales) || 0
+    const periodUnassignedCashSales = Number(shiftTotals?.unassigned_cash_sales) || 0
     const periodPartialCash = Number(shiftTotals?.partial_cash) || 0
     const hasCashReconciliationInputs = [
       'partial_cash',
@@ -405,8 +407,8 @@ import { fetchActiveShift, fetchShiftSessionsReport } from '../../../store/slice
       ? Number(sr.totalInvoices ?? sr.totalTransactions ?? 0)
       : Number(sr.totalTransactions || 0)
     const avgTicket              = Number(sr.averageTicket          || 0)
-    const cashSalesAmt           = Number(sr.cashSalesAmount        || sr.cashSales || 0) + clinicForMethods(['CASH'])
-    const cardSalesAmt           = Number(sr.cardSalesAmount        || sr.cardSales || 0) + clinicForMethods(['CARD', 'CREDIT_CARD'])
+    const cashSalesAmt           = Number(sr.cashSalesAmount        || sr.cashSales || 0)
+    const cardSalesAmt           = Number(sr.cardSalesAmount        || sr.cardSales || 0)
     const fullyCreditTotal       = Number(sr.fullyCreditTotal       || 0) + clinicForMethods(['FULLY_CREDIT'])
     const partialTotal           = Number(sr.partialTotal           || 0) + clinicForMethods(['PARTIAL'])
     const partialCollected       = Number(sr.partialCollected       || 0)
@@ -687,6 +689,12 @@ import { fetchActiveShift, fetchShiftSessionsReport } from '../../../store/slice
                       : 'No shift sessions recorded · cash sales shown from POS transactions where available'}
                   </Typography>
                 </Box>
+                {shiftReportError ? (
+                  <Alert severity="error" sx={{ mb: 2 }}>
+                    Cash drawer data could not be loaded: {shiftReportError}. Cash totals are hidden until the POS database connection is available.
+                  </Alert>
+                ) : (
+                  <>
                 {periodSessions > 0 && !hasCashReconciliationInputs && (
                   <Alert severity="warning" sx={{ mb: 2 }}>
                     The report response is missing cash settlement, refund, and movement totals. Expected cash and difference are withheld until those inputs are available.
@@ -696,6 +704,7 @@ import { fetchActiveShift, fetchShiftSessionsReport } from '../../../store/slice
                   {[
                     { label:'Opening Cash',     value:periodOpening,   accent:'#6a1b9a', sub:'Entered at shift start' },
                     { label:periodSessions > 0 ? 'Shift Cash Sales' : 'POS Cash Sales', value:periodCashSales, accent:'#2e7d32', sub:periodSessions > 0 ? 'Collected during recorded shifts' : 'Cash received in POS transactions for this period' },
+                    ...(periodSessions > 0 ? [{ label:'Unassigned POS Cash', value:periodUnassignedCashSales, accent:'#7b1fa2', sub:'Cash sales without a matching shift; excluded from drawer reconciliation' }] : []),
                     { label:'Partial Cash', value:periodPartialCash, accent:'#558b2f', sub:'Cash collected on partially paid invoices' },
                     { label:'Cash Settlements', value:periodCashSettlements, accent:'#00897b', sub:'Cash collected against credit' },
                     { label:'Cash Refunds', value:periodCashRefunds, accent:'#c62828', sub:'Cash paid back; shown as negative' },
@@ -723,6 +732,8 @@ import { fetchActiveShift, fetchShiftSessionsReport } from '../../../store/slice
                   <Typography sx={{ mt:2, fontSize:'.72rem', color:'text.secondary' }}>
                     No shift session was recorded for this period. POS cash sales, settlements, and refunds are shown, but opening, closing, movements, expenses, and expected cash cannot be reconciled.
                   </Typography>
+                )}
+                  </>
                 )}
               </Paper>
 

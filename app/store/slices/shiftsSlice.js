@@ -248,6 +248,7 @@ const initialState = {
   shiftSessionsReport: [],
   shiftSessionsReportTotals: null,
   shiftSessionsReportLoading: false,
+  shiftSessionsReportError: null,
   shiftSessionsReportRequestId: null,
   selectedShift: null,
   
@@ -539,6 +540,7 @@ const shiftsSlice = createSlice({
       .addCase(fetchShiftSessionsReport.pending, (state, action) => {
         state.shiftSessionsReportLoading = true
         state.shiftSessionsReportRequestId = action.meta.requestId
+        state.shiftSessionsReportError = null
         state.error = null
       })
       .addCase(fetchShiftSessionsReport.fulfilled, (state, action) => {
@@ -547,6 +549,7 @@ const shiftsSlice = createSlice({
         state.shiftSessionsReport = action.payload?.data || []
         state.shiftSessionsReportTotals = action.payload?.totals || null
         state.shiftSessionsReportRequestId = null
+        state.shiftSessionsReportError = null
         state.lastUpdated = new Date().toISOString()
         state.error = null
       })
@@ -554,6 +557,9 @@ const shiftsSlice = createSlice({
         if (state.shiftSessionsReportRequestId !== action.meta.requestId) return
         state.shiftSessionsReportLoading = false
         state.shiftSessionsReportRequestId = null
+        state.shiftSessionsReportError = action.payload || action.error.message || 'Failed to fetch shift cash report'
+        state.shiftSessionsReportTotals = null
+        state.shiftSessionsReport = []
         state.error = action.payload
       })
   },
