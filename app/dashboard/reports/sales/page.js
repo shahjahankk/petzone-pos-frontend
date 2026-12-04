@@ -15,6 +15,7 @@ import { useEffect, useState, useCallback } from 'react'
     AttachMoney, Receipt, Assessment, CalendarToday,
     BarChart as BarIcon, PieChart as PieIcon, Person, ShoppingCart,
     AccountBalance, CreditCard, Warning, CheckCircle, SwapHoriz, Cashier,
+    PhoneAndroid,
   } from '@mui/icons-material'
   import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider'
   import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns'
@@ -265,9 +266,9 @@ import { fetchActiveShift, fetchShiftSessionsReport } from '../../../store/slice
               </Grid>
               <Grid item xs={12} sm={6} md={3}>
                 <KpiCard
-                  label="Collected"
+                  label="Money Collected"
                   value={fmtPKR(totalCashReceived)}
-                  sub={`Cash + card + recoveries · ${collectionRate.toFixed(1)}% of sales`}
+                  sub={`Cash + card + mobile + partial payments + recoveries − refunds · ${collectionRate.toFixed(1)}% of sales`}
                   accent="#2e7d32"
                   icon={<CheckCircle/>}
                   chip={{ label:`${fullyPaidCount} fully paid`, bg:'#e8f5e9', color:'#2e7d32' }}
@@ -370,6 +371,15 @@ import { fetchActiveShift, fetchShiftSessionsReport } from '../../../store/slice
     const periodOpening   = shiftTotals?.initial_cash == null ? null : Number(shiftTotals.initial_cash) || 0
     const periodCashSales = Number(shiftTotals?.cash_sales) || 0
     const periodUnassignedCashSales = Number(shiftTotals?.unassigned_cash_sales) || 0
+    const periodUnassignedPartialCash = Number(shiftTotals?.unassigned_partial_cash) || 0
+    const periodUnassignedCashSettlements = Number(shiftTotals?.unassigned_cash_settlements) || 0
+    const periodUnassignedCashRefunds = Number(shiftTotals?.unassigned_cash_refunds) || 0
+    const hasUnassignedCashActivity = [
+      periodUnassignedCashSales,
+      periodUnassignedPartialCash,
+      periodUnassignedCashSettlements,
+      periodUnassignedCashRefunds,
+    ].some((amount) => amount !== 0)
     const periodPartialCash = Number(shiftTotals?.partial_cash) || 0
     const hasCashReconciliationInputs = [
       'partial_cash',
@@ -409,6 +419,7 @@ import { fetchActiveShift, fetchShiftSessionsReport } from '../../../store/slice
     const avgTicket              = Number(sr.averageTicket          || 0)
     const cashSalesAmt           = Number(sr.cashSalesAmount        || sr.cashSales || 0)
     const cardSalesAmt           = Number(sr.cardSalesAmount        || sr.cardSales || 0)
+    const mobileSalesAmt         = Number(sr.mobileSalesAmount      || sr.mobileSales || 0)
     const fullyCreditTotal       = Number(sr.fullyCreditTotal       || 0) + clinicForMethods(['FULLY_CREDIT'])
     const partialTotal           = Number(sr.partialTotal           || 0) + clinicForMethods(['PARTIAL'])
     const partialCollected       = Number(sr.partialCollected       || 0)
@@ -503,7 +514,11 @@ import { fetchActiveShift, fetchShiftSessionsReport } from '../../../store/slice
           <Box>
             <Typography sx={{ color:'primary.main', textTransform:'uppercase', letterSpacing:2, fontWeight:700, fontSize:'.65rem' }}>Reports / Sales</Typography>
             <Typography variant="h4" sx={{ fontWeight:800, mt:.4, letterSpacing:'-.5px' }}>Sales Report</Typography>
-            <Typography variant="body2" color="text.secondary" sx={{ mt:.4 }}>Product sales only · Clinic services are on Clinic Sales Report</Typography>
+            <Typography variant="body2" color="text.secondary" sx={{ mt:.4 }}>
+              {filters.includeClinic
+                ? 'Product and clinic invoices included · Clinic services are also detailed on Clinic Sales Report'
+                : 'Product invoices only · Tender totals still include POS clinic collections'}
+            </Typography>
           </Box>
           <Box sx={{ display:'flex', gap:1.5, flexWrap:'wrap', alignItems:'center' }}>
             <Button onClick={loadAll} disabled={isLoading} startIcon={isLoading?<CircularProgress size={14}/>:<Refresh/>} variant="outlined" size="small" sx={{ borderRadius:2 }}>
@@ -650,7 +665,7 @@ import { fetchActiveShift, fetchShiftSessionsReport } from '../../../store/slice
                   <KpiCard
                     label="Money Collected"
                     value={fmtPKR(totalCashReceived)}
-                    sub={`Cash + Card + recoveries − refunds · ${collectionRate.toFixed(1)}% of invoiced`}
+                    sub={`Cash + card + mobile + partial payments + recoveries − refunds · ${collectionRate.toFixed(1)}% of invoiced`}
                     accent="#2e7d32"
                     icon={<CheckCircle/>}
                     chip={{ label:`${fullyPaidCount} fully paid`, bg:'#e8f5e9', color:'#2e7d32' }}
@@ -700,20 +715,25 @@ import { fetchActiveShift, fetchShiftSessionsReport } from '../../../store/slice
                     The report response is missing cash settlement, refund, and movement totals. Expected cash and difference are withheld until those inputs are available.
                   </Alert>
                 )}
+                {periodSessions > 0 && hasUnassignedCashActivity && (
+                  <Alert severity="info" sx={{ mb: 2 }}>
+                    Outside recorded shifts: cash sales {fmtPKR(periodUnassignedCashSales)}, partial cash {fmtPKR(periodUnassignedPartialCash)}, settlements {fmtPKR(periodUnassignedCashSettlements)}, refunds {fmtPKR(periodUnassignedCashRefunds)}. These transactions are excluded from expected cash and difference.
+                  </Alert>
+                )}
                 <Box sx={{ display:'grid', gridTemplateColumns:{ xs:'repeat(2,1fr)', sm:'repeat(3,1fr)', md:'repeat(4,1fr)', xl:'repeat(5,1fr)' }, gap:2 }}>
                   {[
                     { label:'Opening Cash',     value:periodOpening,   accent:'#6a1b9a', sub:'Entered at shift start' },
                     { label:periodSessions > 0 ? 'Shift Cash Sales' : 'POS Cash Sales', value:periodCashSales, accent:'#2e7d32', sub:periodSessions > 0 ? 'Collected during recorded shifts' : 'Cash received in POS transactions for this period' },
-                    ...(periodSessions > 0 ? [{ label:'Unassigned POS Cash', value:periodUnassignedCashSales, accent:'#7b1fa2', sub:'Cash sales without a matching shift; excluded from drawer reconciliation' }] : []),
+                    ...(periodSessions > 0 && periodUnassignedCashSales !== 0 ? [{ label:'Cash Outside Recorded Shifts', value:periodUnassignedCashSales, accent:'#7b1fa2', sub:'Not included in expected drawer cash' }] : []),
                     { label:'Partial Cash', value:periodPartialCash, accent:'#558b2f', sub:'Cash collected on partially paid invoices' },
                     { label:'Cash Settlements', value:periodCashSettlements, accent:'#00897b', sub:'Cash collected against credit' },
                     { label:'Cash Refunds', value:periodCashRefunds, accent:'#c62828', sub:'Cash paid back; shown as negative' },
                     { label:'Cash In', value:periodCashIn, accent:'#1565c0', sub:'Approved cash added' },
                     { label:'Cash Out', value:periodCashOut, accent:'#6d4c41', sub:'Approved cash removed' },
                     { label:'Cash Expenses', value:periodCashExpenses, accent:'#e65100', sub:'Approved cash vouchers in shift' },
-                    { label:'Expected in Drawer', value:periodExpected, accent:'#0288d1', sub:'Opening + cash sales + partial cash + settlements + signed cash changes − expenses' },
+                    { label:'Expected in Drawer', value:periodExpected, accent:'#0288d1', sub:'Recorded-shift cash only; unmatched POS activity is excluded' },
                     { label:'Closing Cash',     value:periodClosing,   accent:'#455a64', sub:'Entered at shift end' },
-                    { label:'Difference',       value:periodDiff,      accent:periodDiff == null ? '#757575' : periodDiff < 0 ? '#c62828' : '#2e7d32', sub:'Closing − expected across sessions' },
+                    { label:'Difference',       value:periodDiff,      accent:periodDiff == null ? '#757575' : periodDiff < 0 ? '#c62828' : periodDiff > 0 ? '#ed6c02' : '#2e7d32', sub:'Closing minus expected · positive is overage, negative is shortage' },
                   ].map((item) => (
                     <Box key={item.label} sx={{ borderLeft:`3px solid ${item.accent}`, pl:1.5, py:.5 }}>
                       <Typography sx={{ fontSize:'.62rem', fontWeight:700, letterSpacing:.8, textTransform:'uppercase', color:'text.secondary' }}>
@@ -774,10 +794,13 @@ import { fetchActiveShift, fetchShiftSessionsReport } from '../../../store/slice
               </Typography>
               <Grid container spacing={2.5} sx={{ mb:2.5 }} columns={12}>
                 <Grid item xs={6} sm={6} md={3}>
-                  <KpiCard label="Cash Sales" value={fmtPKR(cashSalesAmt)} sub="Paid in cash" accent="#388e3c" icon={<AttachMoney/>}/>
+                  <KpiCard label="Cash Sales" value={fmtPKR(cashSalesAmt)} sub="Full cash tender; partial payments are listed separately" accent="#388e3c" icon={<AttachMoney/>}/>
                 </Grid>
                 <Grid item xs={6} sm={6} md={3}>
                   <KpiCard label="Card Sales" value={fmtPKR(cardSalesAmt)} sub="Paid by card" accent="#1565c0" icon={<CreditCard/>}/>
+                </Grid>
+                <Grid item xs={6} sm={6} md={3}>
+                  <KpiCard label="Mobile Sales" value={fmtPKR(mobileSalesAmt)} sub="Paid by mobile" accent="#607d8b" icon={<PhoneAndroid/>}/>
                 </Grid>
                 <Grid item xs={6} sm={6} md={3}>
                   <KpiCard label="Credit Sales" value={fmtPKR(fullyCreditTotal)} sub={`${fullyCreditCount} unpaid invoices`} accent="#c62828" icon={<AccountBalance/>}/>
@@ -819,6 +842,9 @@ import { fetchActiveShift, fetchShiftSessionsReport } from '../../../store/slice
               {/* ── Chart 2: Payment Methods — FULL WIDTH ───────────────────── */}
               <Paper elevation={0} sx={{ border:'1px solid #f0f0f0', borderRadius:2.5, p:3.5, mb:3, bgcolor:'#fff' }}>
                 <SectionTitle title="Sales by Payment Method" icon={<PieIcon/>}/>
+                <Typography sx={{ mt:-1, mb:2, fontSize:'.72rem', color:'text.secondary' }}>
+                  Invoice value by payment method, not the cash actually collected{filters.includeClinic ? ' · includes clinic invoices' : ''}.
+                </Typography>
                 <Grid container spacing={4} alignItems="center">
                   {/* Donut left */}
                   <Grid item xs={12} md={4}>
