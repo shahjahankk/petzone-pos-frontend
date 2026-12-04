@@ -226,6 +226,7 @@ const FinancialVouchersPage = () => {
   })
   const [exportAnchorEl, setExportAnchorEl] = useState(null)
   const [isExporting, setIsExporting] = useState(false)
+  const [exportError, setExportError] = useState('')
 
   useEffect(() => {
     dispatch(fetchFinancialVoucherCategories(user?.role === 'ADMIN' ? { includeInactive: 'true' } : {}))
@@ -512,10 +513,36 @@ const FinancialVouchersPage = () => {
 
   const handleExport = async (exportFormat) => {
     setIsExporting(true)
+    setExportError('')
     try {
-      
-      // Filter vouchers based on report filters
-      let filteredVouchers = vouchers || []
+      const exportPageSize = 500
+      const exportFilters = {
+        ...filters,
+        page: 1,
+        limit: exportPageSize,
+        dateFrom: filters.dateFrom instanceof Date ? format(filters.dateFrom, 'yyyy-MM-dd') : filters.dateFrom,
+        dateTo: filters.dateTo instanceof Date ? format(filters.dateTo, 'yyyy-MM-dd') : filters.dateTo,
+      }
+      const allVouchers = []
+      let page = 1
+      let totalPages = 1
+
+      while (page <= totalPages) {
+        const response = await api.get('/financial-vouchers', {
+          params: { ...exportFilters, page },
+        })
+        if (!Array.isArray(response.data.data)) {
+          throw new Error('The server returned an invalid voucher export response')
+        }
+        allVouchers.push(...response.data.data)
+        totalPages = Number(response.data.pagination?.pages)
+        if (!Number.isInteger(totalPages) || totalPages < 0) {
+          throw new Error('The server did not return valid voucher pagination details')
+        }
+        page += 1
+      }
+
+      let filteredVouchers = allVouchers
 
       // Apply report filters
       if (reportFilters.type === 'daily' && reportFilters.date) {
@@ -532,11 +559,11 @@ const FinancialVouchersPage = () => {
         })
       } else if (reportFilters.type === 'branch' && reportFilters.scopeType === 'BRANCH' && reportFilters.scopeId !== 'all') {
         filteredVouchers = filteredVouchers.filter(voucher => 
-          voucher.scopeType === 'BRANCH' && voucher.scopeId === reportFilters.scopeId
+          voucher.scopeType === 'BRANCH' && String(voucher.scopeId) === String(reportFilters.scopeId)
         )
       } else if (reportFilters.type === 'warehouse' && reportFilters.scopeType === 'WAREHOUSE' && reportFilters.scopeId !== 'all') {
         filteredVouchers = filteredVouchers.filter(voucher => 
-          voucher.scopeType === 'WAREHOUSE' && voucher.scopeId === reportFilters.scopeId
+          voucher.scopeType === 'WAREHOUSE' && String(voucher.scopeId) === String(reportFilters.scopeId)
         )
       }
 
@@ -580,6 +607,12 @@ const FinancialVouchersPage = () => {
         handleExportPDF(filteredVouchers, filename)
       }
     } catch (error) {
+      setExportError(
+        error.response?.data?.message ||
+        error.response?.data?.error ||
+        error.message ||
+        'Failed to export financial vouchers'
+      )
     } finally {
       setIsExporting(false)
       handleExportClose()
@@ -587,7 +620,6 @@ const FinancialVouchersPage = () => {
   }
 
   const handleExportCSV = (data, filename) => {
-    try {
       const csvContent = [
         ['Date', 'Voucher #', 'Type', 'Amount', 'Scope', 'Status', 'Created By', 'Description'].join(','),
         ...data.map(voucher => [
@@ -611,12 +643,9 @@ const FinancialVouchersPage = () => {
       link.click()
       document.body.removeChild(link)
       window.URL.revokeObjectURL(url)
-    } catch (error) {
-    }
   }
 
   const handleExportExcel = (data, filename) => {
-    try {
       // For Excel export, we'll create a CSV with Excel-compatible format
       const csvContent = [
         ['Date', 'Voucher #', 'Type', 'Amount', 'Scope', 'Status', 'Created By', 'Description'].join('\t'),
@@ -641,12 +670,9 @@ const FinancialVouchersPage = () => {
       link.click()
       document.body.removeChild(link)
       window.URL.revokeObjectURL(url)
-    } catch (error) {
-    }
   }
 
   const handleExportPDF = (data, filename) => {
-    try {
       // Create a simple HTML table for PDF generation
       const htmlContent = `
         <!DOCTYPE html>
@@ -709,8 +735,6 @@ const FinancialVouchersPage = () => {
       link.click()
       document.body.removeChild(link)
       window.URL.revokeObjectURL(url)
-    } catch (error) {
-    }
   }
 
   const getTypeColor = (type) => {
@@ -799,6 +823,11 @@ const FinancialVouchersPage = () => {
           </Box>
 
           {/* Reporting Section */}
+          {exportError && (
+            <Alert severity="error" sx={{ mb: 2 }} onClose={() => setExportError('')}>
+              {exportError}
+            </Alert>
+          )}
           <Box sx={{ mb: 3 }}>
             <Card>
               <CardContent>
