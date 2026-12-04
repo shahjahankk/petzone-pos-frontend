@@ -122,6 +122,23 @@ const DEFAULT_COMPANY_INFO = {
   logoUrl: '/petzonelogo.png'
 }
 
+const normalizeQuantity = (value, fallback = 1) => {
+  const parsedValue = parseFloat(value)
+  const parsedFallback = parseFloat(fallback)
+  const quantity = Number.isFinite(parsedValue) && parsedValue > 0
+    ? parsedValue
+    : Number.isFinite(parsedFallback) && parsedFallback > 0
+      ? parsedFallback
+      : 1
+  return Math.max(0.01, Math.round(quantity * 100) / 100)
+}
+
+const readQuantityInput = (input, fallback = 1) => {
+  const quantity = normalizeQuantity(input?.value, fallback)
+  if (input) input.value = quantity
+  return quantity
+}
+
 const createEmptyTabState = (overrides = {}) => ({
   cart: [],
   customerName: '',
@@ -340,6 +357,8 @@ function POSTerminal() {
   const [tabCounter, setTabCounter] = useState(1)
 
   const [barcodeInput, setBarcodeInput] = useState('')
+  const [addQuantity, setAddQuantity] = useState('1')
+  const [quantityDrafts, setQuantityDrafts] = useState({})
   const [manualInput, setManualInput] = useState('')
   const [isScanning, setIsScanning] = useState(false)
   const [customerName, setCustomerName] = useState('')
@@ -429,6 +448,8 @@ function POSTerminal() {
   const currentCart = useMemo(() => {
     return currentTab?.cart || []
   }, [currentTab])
+  const quantityToAdd = normalizeQuantity(addQuantity, 1)
+  const getQuantityDraftKey = (productId) => `${activeTabId}:${productId}`
 
   const updateCurrentTab = useCallback((updates) => {
     setTabs(prev => prev.map(tab =>
@@ -639,22 +660,23 @@ function POSTerminal() {
     }
   }, [refreshPrinterStatus, showToast])
 
-  const addToCart = useCallback((product) => {
+  const addToCart = useCallback((product, quantity = quantityToAdd) => {
     const cartId = product.isService ? `service-${product.clinicServiceId || product.id}` : product.id
     const existingItem = currentCart.find(item => item.id === cartId)
     const listPrice = parseFloat(product.price ?? product.sellingPrice ?? product.defaultPrice ?? 0)
+    const quantityToAdd = normalizeQuantity(quantity, 1)
     let newCart
     if (existingItem) {
       newCart = currentCart.map(item =>
         item.id === cartId
-          ? { ...item, quantity: existingItem.quantity + 1 }
+          ? { ...item, quantity: normalizeQuantity(existingItem.quantity + quantityToAdd, 1) }
           : item
       )
     } else {
       newCart = [...currentCart, {
         ...product,
         id: cartId,
-        quantity: 1,
+        quantity: quantityToAdd,
         discount: 0,
         price: listPrice,
         customPrice: listPrice,
@@ -662,7 +684,7 @@ function POSTerminal() {
       }]
     }
     updateCurrentTab({ cart: newCart })
-  }, [currentCart, updateCurrentTab])
+  }, [currentCart, quantityToAdd, updateCurrentTab])
 
   const selectSearchResult = useCallback((product) => {
     addToCart(product)
@@ -1327,10 +1349,24 @@ Amount Paid: ${fmtNum(paymentAmount || total)}
   }
 
   const removeFromCart = (productId) => {
+    const draftKey = getQuantityDraftKey(productId)
+    setQuantityDrafts((previous) => {
+      if (!(draftKey in previous)) return previous
+      const next = { ...previous }
+      delete next[draftKey]
+      return next
+    })
     updateCurrentTab({ cart: currentCart.filter(item => item.id !== productId) })
   }
 
   const updateQuantity = (productId, newQuantity) => {
+    const draftKey = getQuantityDraftKey(productId)
+    setQuantityDrafts((previous) => {
+      if (!(draftKey in previous)) return previous
+      const next = { ...previous }
+      delete next[draftKey]
+      return next
+    })
     if (newQuantity <= 0) {
       removeFromCart(productId)
     } else {
@@ -3069,6 +3105,16 @@ Amount Paid: ${fmtNum(paymentAmount || total)}
                 <MenuItem key={category.id} value={category.id}>{category.label}</MenuItem>
               ))}
             </TextField>
+            <TextField
+              size="small"
+              type="number"
+              label="Add Qty"
+              value={addQuantity}
+              onChange={(event) => setAddQuantity(event.target.value)}
+              onBlur={(event) => setAddQuantity(String(readQuantityInput(event.target, 1)))}
+              inputProps={{ min: 0.01, step: 0.01, inputMode: 'decimal' }}
+              sx={{ width: 100 }}
+            />
           </Box>
 
           <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
@@ -3644,7 +3690,7 @@ Amount Paid: ${fmtNum(paymentAmount || total)}
                   <TableRow>
                     <TableCell sx={{ fontFamily: 'monospace', fontWeight: 'bold', minWidth: 120, width: '30%' }}>Item</TableCell>
                     <TableCell sx={{ fontFamily: 'monospace', fontWeight: 'bold', minWidth: 60, width: '15%' }}>Price</TableCell>
-                    <TableCell sx={{ fontFamily: 'monospace', fontWeight: 'bold', minWidth: 50, width: '10%' }}>Qty</TableCell>
+                    <TableCell sx={{ fontFamily: 'monospace', fontWeight: 'bold', minWidth: 140, width: '15%' }}>Qty</TableCell>
                     <TableCell sx={{ fontFamily: 'monospace', fontWeight: 'bold', minWidth: 50, width: '10%' }}>Disc</TableCell>
                     <TableCell sx={{ fontFamily: 'monospace', fontWeight: 'bold', minWidth: 60, width: '15%' }}>Total</TableCell>
                     <TableCell sx={{ fontFamily: 'monospace', fontWeight: 'bold', minWidth: 50, width: '10%' }}>Act</TableCell>
@@ -3687,10 +3733,25 @@ Amount Paid: ${fmtNum(paymentAmount || total)}
                           <IconButton size="small" onClick={() => resetItemPrice(item.id)} sx={{ p: 0.5, fontSize: '0.7rem', color: '#ffc107', '&:hover': { backgroundColor: '#fff3cd' } }} title="Reset to default price">↶</IconButton>
                         )}
                       </TableCell>
-                      <TableCell sx={{ minWidth: 50, width: '10%' }}>
+                      <TableCell sx={{ minWidth: 140, width: '15%' }}>
                         <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 0.5 }}>
                           <IconButton size="small" onClick={() => updateQuantity(item.id, item.quantity - 1)} sx={{ bgcolor: theme.palette.error.light, color: 'white', '&:hover': { bgcolor: theme.palette.error.main } }}><RemoveIcon fontSize="small" /></IconButton>
-                          <Typography sx={{ fontFamily: 'monospace', minWidth: 25, textAlign: 'center', fontWeight: 'bold', bgcolor: alpha(theme.palette.primary.main, 0.1), px: 0.5, py: 0.25, borderRadius: 1, fontSize: '0.8rem' }}>{item.quantity}</Typography>
+                          <TextField
+                            size="small"
+                            type="number"
+                            aria-label="Quantity"
+                            value={quantityDrafts[getQuantityDraftKey(item.id)] ?? String(item.quantity)}
+                            onChange={(event) => setQuantityDrafts((previous) => ({ ...previous, [getQuantityDraftKey(item.id)]: event.target.value }))}
+                            onBlur={(event) => {
+                              const quantity = readQuantityInput(event.target, item.quantity)
+                              updateQuantity(item.id, quantity)
+                            }}
+                            onKeyDown={(event) => {
+                              if (event.key === 'Enter') event.currentTarget.blur()
+                            }}
+                            inputProps={{ min: 0.01, step: 0.01, inputMode: 'decimal' }}
+                            sx={{ width: 64, '& .MuiInputBase-input': { fontFamily: 'monospace', fontSize: '0.8rem', textAlign: 'center', px: 0.5, py: 0.5 } }}
+                          />
                           <IconButton size="small" onClick={() => updateQuantity(item.id, item.quantity + 1)} sx={{ bgcolor: theme.palette.success.light, color: 'white', '&:hover': { bgcolor: theme.palette.success.main } }}><AddIcon fontSize="small" /></IconButton>
                         </Box>
                       </TableCell>

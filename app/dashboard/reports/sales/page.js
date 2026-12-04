@@ -366,7 +366,7 @@ import { fetchActiveShift, fetchShiftSessionsReport } from '../../../store/slice
 
     // Cash drawer / shift reconciliation for the selected period
     const periodSessions  = Number(shiftTotals?.sessions) || 0
-    const periodOpening   = Number(shiftTotals?.initial_cash) || 0
+    const periodOpening   = shiftTotals?.initial_cash == null ? null : Number(shiftTotals.initial_cash) || 0
     const periodCashSales = Number(shiftTotals?.cash_sales) || 0
     const periodPartialCash = Number(shiftTotals?.partial_cash) || 0
     const hasCashReconciliationInputs = [
@@ -376,15 +376,15 @@ import { fetchActiveShift, fetchShiftSessionsReport } from '../../../store/slice
       'cash_in_movements',
       'cash_out_movements',
     ].every((key) => shiftTotals?.[key] !== undefined && shiftTotals?.[key] !== null)
-    const periodCashSettlements = hasCashReconciliationInputs ? Number(shiftTotals.cash_settlements) || 0 : null
-    const periodCashRefunds = hasCashReconciliationInputs ? Number(shiftTotals.cash_refunds) || 0 : null
-    const periodCashIn = hasCashReconciliationInputs ? Number(shiftTotals.cash_in_movements) || 0 : null
-    const periodCashOut = hasCashReconciliationInputs ? Number(shiftTotals.cash_out_movements) || 0 : null
-    const periodCashExpenses = Number(shiftTotals?.cash_expenses) || 0
+    const periodCashSettlements = shiftTotals?.cash_settlements == null ? null : Number(shiftTotals.cash_settlements) || 0
+    const periodCashRefunds = shiftTotals?.cash_refunds == null ? null : Number(shiftTotals.cash_refunds) || 0
+    const periodCashIn = shiftTotals?.cash_in_movements == null ? null : Number(shiftTotals.cash_in_movements) || 0
+    const periodCashOut = shiftTotals?.cash_out_movements == null ? null : Number(shiftTotals.cash_out_movements) || 0
+    const periodCashExpenses = shiftTotals?.cash_expenses == null ? null : Number(shiftTotals.cash_expenses) || 0
     const periodExpected  = hasCashReconciliationInputs && shiftTotals?.expected_cash != null
       ? Number(shiftTotals.expected_cash)
       : null
-    const periodClosing   = Number(shiftTotals?.final_cash) || 0
+    const periodClosing   = shiftTotals?.final_cash == null ? null : Number(shiftTotals.final_cash) || 0
     const periodDiff      = hasCashReconciliationInputs && shiftTotals?.cash_difference != null
       ? Number(shiftTotals.cash_difference)
       : null
@@ -682,10 +682,12 @@ import { fetchActiveShift, fetchShiftSessionsReport } from '../../../store/slice
                     </Typography>
                   </Box>
                   <Typography sx={{ fontSize:'.72rem', color:'text.secondary' }}>
-                    Aggregated across {fmt(periodSessions)} shift session(s) · not a live drawer balance
+                    {periodSessions > 0
+                      ? `Aggregated across ${fmt(periodSessions)} shift session(s) · not a live drawer balance`
+                      : 'No shift sessions recorded · cash sales shown from POS transactions where available'}
                   </Typography>
                 </Box>
-                {!hasCashReconciliationInputs && (
+                {periodSessions > 0 && !hasCashReconciliationInputs && (
                   <Alert severity="warning" sx={{ mb: 2 }}>
                     The report response is missing cash settlement, refund, and movement totals. Expected cash and difference are withheld until those inputs are available.
                   </Alert>
@@ -693,7 +695,7 @@ import { fetchActiveShift, fetchShiftSessionsReport } from '../../../store/slice
                 <Box sx={{ display:'grid', gridTemplateColumns:{ xs:'repeat(2,1fr)', sm:'repeat(3,1fr)', md:'repeat(4,1fr)', xl:'repeat(5,1fr)' }, gap:2 }}>
                   {[
                     { label:'Opening Cash',     value:periodOpening,   accent:'#6a1b9a', sub:'Entered at shift start' },
-                    { label:'Shift Cash Sales', value:periodCashSales, accent:'#2e7d32', sub:'Collected during recorded shifts' },
+                    { label:periodSessions > 0 ? 'Shift Cash Sales' : 'POS Cash Sales', value:periodCashSales, accent:'#2e7d32', sub:periodSessions > 0 ? 'Collected during recorded shifts' : 'Cash received in POS transactions for this period' },
                     { label:'Partial Cash', value:periodPartialCash, accent:'#558b2f', sub:'Cash collected on partially paid invoices' },
                     { label:'Cash Settlements', value:periodCashSettlements, accent:'#00897b', sub:'Cash collected against credit' },
                     { label:'Cash Refunds', value:periodCashRefunds, accent:'#c62828', sub:'Cash paid back; shown as negative' },
@@ -719,7 +721,7 @@ import { fetchActiveShift, fetchShiftSessionsReport } from '../../../store/slice
                 </Box>
                 {periodSessions === 0 && (
                   <Typography sx={{ mt:2, fontSize:'.72rem', color:'text.secondary' }}>
-                    No shift sessions recorded for this cashier/period. Opening balance falls back to the current active shift.
+                    No shift session was recorded for this period. POS cash sales, settlements, and refunds are shown, but opening, closing, movements, expenses, and expected cash cannot be reconciled.
                   </Typography>
                 )}
               </Paper>
