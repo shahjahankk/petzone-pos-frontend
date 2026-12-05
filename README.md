@@ -11,7 +11,7 @@ cd frontend-petzonepos
 npm install
 
 # Setup environment
-cp .env.template .env.local
+cp .env.example .env.local
 # Edit .env.local with your configuration
 
 # Start development
@@ -31,41 +31,36 @@ npm run dev
 
 ## 🏗️ Tech Stack
 
-- **Next.js 14** with App Router
-- **Material-UI** for components
+- **Next.js 16** with App Router
+- **Material-UI 7** for components
 - **Redux Toolkit** for state management
 - **Axios** for API calls
 - **React Hook Form** for forms
-- **Jest** for testing
+- **Node.js built-in assertions** for the scripted tests (no Jest)
 
 ## 📚 Documentation
 
-- [Frontend Architecture](docs/frontend-architecture-overview.md)
-- [Redux State Management](docs/redux-state-management.md)
-- [API Integration](docs/api-integration.md)
-- [Authentication & RBAC](docs/authentication-rbac.md)
-- [Component Library](docs/component-library.md)
-- [Developer Guide](docs/developer-guide.md)
+- [Component & Module Usage Map](docs/architecture/component-usage.md)
 
 ## 🧪 Testing
 
-Test pages available at:
-- `/test-auth` - Authentication testing
-- `/test-rbac` - Role-based access control
-- `/test-api` - API integration
-- `/test-polling` - Real-time updates
-- `/test-error-handling` - Error handling
-- `/test-performance` - Performance optimization
-- `/test-admin-settings` - Admin settings
+The repository does not ship a full Jest suite. Tests are runnable Node scripts:
+
+```bash
+npm run test:pos     # POS terminal helper/behavior checks
+```
+
+It runs `node scripts/test-pos-terminal.js`, which imports the shared POS
+helpers from `utils/posTerminalHelpers.mjs` and asserts their behavior.
 
 ## 🛠️ Development
 
 ```bash
-npm run dev          # Development server
-npm run build        # Production build
-npm run test         # Run tests
-npm run lint         # Code linting
-npm run format       # Code formatting
+npm run dev          # Development server (port 3000, webpack)
+npm run build        # Production build (webpack)
+npm run start        # Start production server (port 3000)
+npm run lint         # ESLint 9 flat config
+npm run test:pos     # POS terminal behavior checks
 ```
 
 ## 🚀 Deployment

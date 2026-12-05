@@ -110,6 +110,7 @@ import {
 } from '../../../utils/thermalPrinter'
 import { buildReceiptEscPos } from '../../../utils/receiptEscPos'
 import { getPrintLogoSizes } from '../../../utils/brandAssets'
+import { normalizeQuantity, readQuantityInput, createEmptyTabState } from '../../../utils/posTerminalHelpers.mjs'
 
 const generateTabId = () => `tab_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`
 const generateTabName = (tabNumber) => `Sale ${tabNumber}`
@@ -121,47 +122,6 @@ const DEFAULT_COMPANY_INFO = {
   email: 'info@petzone.com',
   logoUrl: '/petzonelogo.png'
 }
-
-const normalizeQuantity = (value, fallback = 1) => {
-  const parsedValue = parseFloat(value)
-  const parsedFallback = parseFloat(fallback)
-  const quantity = Number.isFinite(parsedValue) && parsedValue > 0
-    ? parsedValue
-    : Number.isFinite(parsedFallback) && parsedFallback > 0
-      ? parsedFallback
-      : 1
-  return Math.max(0.01, Math.round(quantity * 100) / 100)
-}
-
-const readQuantityInput = (input, fallback = 1) => {
-  const quantity = normalizeQuantity(input?.value, fallback)
-  if (input) input.value = quantity
-  return quantity
-}
-
-const createEmptyTabState = (overrides = {}) => ({
-  cart: [],
-  customerName: '',
-  customerPhone: '',
-  paymentMethod: 'CASH',
-  paymentAmount: '',
-  creditAmount: '',
-  isPartialPayment: false,
-  isFullyCredit: false,
-  isBalancePayment: false,
-  outstandingPayments: [],
-  selectedOutstandingPayments: [],
-  settlementPaymentAmount: '',
-  settlementCreditAmount: '',
-  isSettlementPartial: false,
-  isSettlementFullyCredit: false,
-  showSettlementOptions: false,
-  taxRate: 0,
-  totalDiscount: 0,
-  notes: '',
-  saleDate: '',
-  ...overrides
-})
 
 /** Effective unit price shown/edited in the cart Price column. */
 const getCartLineUnitPrice = (item) => {
