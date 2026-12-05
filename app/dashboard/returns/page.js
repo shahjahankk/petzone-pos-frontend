@@ -1,6 +1,6 @@
 'use client'
 import { formatDisplayDate } from '../../../utils/displayDates'
-import { useState, useEffect, useCallback, useMemo } from 'react'
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { useSelector, useDispatch } from 'react-redux'
 import DashboardLayout from '../../../components/layout/DashboardLayout'
 import RouteGuard from '../../../components/auth/RouteGuard'
@@ -285,6 +285,7 @@ const ReturnsPage = () => {
   const [invoiceSearchLoading, setInvoiceSearchLoading] = useState(false)
   const [invoiceItems,         setInvoiceItems]         = useState([])
   const [selectedInvoice,      setSelectedInvoice]      = useState(null)
+  const invoiceSearchRequestRef = useRef(0)
 
   // Restock functionality state
   const [restockDialog,           setRestockDialog]           = useState(false)
@@ -481,15 +482,18 @@ const ReturnsPage = () => {
   }
 
   // Search invoice by invoice number
-  const searchInvoice = async (invoiceNumber) => {
-    if (!invoiceNumber || invoiceNumber.trim().length < 3) {
+  const searchInvoice = useCallback(async (invoiceNumber) => {
+    const query = String(invoiceNumber || '').trim()
+    if (!query) {
       setInvoiceItems([])
       setSelectedInvoice(null)
       return
     }
+    const requestId = ++invoiceSearchRequestRef.current
     setInvoiceSearchLoading(true)
     try {
-      const response = await api.get(`/sales/search?invoiceNumber=${encodeURIComponent(invoiceNumber.trim())}`)
+      const response = await api.get(`/sales/search?invoiceNumber=${encodeURIComponent(query)}`)
+      if (requestId !== invoiceSearchRequestRef.current) return
       const data = response.data
       if (data.success && data.data && data.data.length > 0) {
         const sale = data.data[0]
@@ -502,13 +506,14 @@ const ReturnsPage = () => {
         showToast('Invoice not found. Please check the invoice number.', 'warning')
       }
     } catch (error) {
+      if (requestId !== invoiceSearchRequestRef.current) return
       setInvoiceItems([])
       setSelectedInvoice(null)
       showToast('Error searching for invoice. Please try again.', 'error')
     } finally {
-      setInvoiceSearchLoading(false)
+      if (requestId === invoiceSearchRequestRef.current) setInvoiceSearchLoading(false)
     }
-  }
+  }, [showToast])
 
   // Add item from invoice to return form
   const addInvoiceItem = (invoiceItem) => {
@@ -1025,21 +1030,30 @@ const ReturnsPage = () => {
                       fullWidth label="Sale ID / Invoice Number" type="text"
                       value={returnForm.saleId}
                       onChange={(e) => {
+                        invoiceSearchRequestRef.current += 1
+                        setInvoiceSearchLoading(false)
                         handleReturnFormChange('saleId', e.target.value)
                         setInvoiceItems([])
                         setSelectedInvoice(null)
                       }}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          e.preventDefault()
-                          searchInvoice(e.currentTarget.value)
-                        }
-                      }}
                       placeholder="Enter Sale ID or Invoice Number"
                       InputProps={{
-                        endAdornment: invoiceSearchLoading
-                          ? <InputAdornment position="end"><CircularProgress size={20} /></InputAdornment>
-                          : null
+                        endAdornment: (
+                          <InputAdornment position="end">
+                            {invoiceSearchLoading
+                              ? <CircularProgress size={20} />
+                              : (
+                                <IconButton
+                                  aria-label="Search invoice"
+                                  edge="end"
+                                  onClick={() => searchInvoice(returnForm.saleId)}
+                                  disabled={!String(returnForm.saleId || '').trim()}
+                                >
+                                  <Search />
+                                </IconButton>
+                              )}
+                          </InputAdornment>
+                        )
                       }}
                       required
                     />
