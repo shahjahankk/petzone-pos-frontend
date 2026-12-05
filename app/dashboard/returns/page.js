@@ -287,6 +287,28 @@ const ReturnsPage = () => {
   const [selectedInvoice,      setSelectedInvoice]      = useState(null)
   const invoiceSearchRequestRef = useRef(0)
 
+  const resetReturnDialog = () => {
+    invoiceSearchRequestRef.current += 1
+    setOpenDialog(false)
+    setEditingEntity(null)
+    setReturnForm({
+      saleId: '',
+      reason: '',
+      notes: '',
+      items: [{ productName: '', quantity: 1, refundAmount: 0 }]
+    })
+    setInvoiceSearchLoading(false)
+    setInvoiceItems([])
+    setSelectedInvoice(null)
+    setProductSearchResults({})
+    setProductSearchLoading({})
+  }
+
+  const handleAddReturn = () => {
+    resetReturnDialog()
+    setOpenDialog(true)
+  }
+
   // Restock functionality state
   const [restockDialog,           setRestockDialog]           = useState(false)
   const [selectedItemForRestock,  setSelectedItemForRestock]  = useState(null)
@@ -590,8 +612,7 @@ const ReturnsPage = () => {
     const result = await dispatch(createReturn(returnData))
     if (createReturn.fulfilled.match(result)) {
       showToast('Return created successfully', 'success')
-      setOpenDialog(false)
-      setReturnForm({ saleId: '', reason: '', notes: '', items: [{ productName: '', quantity: 1, refundAmount: 0 }] })
+      resetReturnDialog()
       dispatch(fetchReturns(buildFetchParams()))
     } else if (createReturn.rejected.match(result)) {
       const err      = result.payload || result.error
@@ -610,9 +631,7 @@ const ReturnsPage = () => {
     const result = await dispatch(updateReturn({ id: editingEntity.id, data: updateData }))
     if (updateReturn.fulfilled.match(result)) {
       showToast('Return updated successfully', 'success')
-      setOpenDialog(false)
-      setEditingEntity(null)
-      setReturnForm({ saleId: '', reason: '', notes: '', items: [{ productName: '', quantity: 1, refundAmount: 0 }] })
+      resetReturnDialog()
       dispatch(fetchReturns(buildFetchParams()))
     } else if (updateReturn.rejected.match(result)) {
       const err      = result.payload || result.error
@@ -798,7 +817,7 @@ const ReturnsPage = () => {
               <Box sx={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', mb: 2 }}>
                 <Box sx={{ display: 'flex', gap: 1 }}>
                   {canManageReturns && (
-                    <Button variant="contained" startIcon={<Add />} onClick={() => setOpenDialog(true)} size="small">
+                    <Button variant="contained" startIcon={<Add />} onClick={handleAddReturn} size="small">
                       Add Return
                     </Button>
                   )}
@@ -1019,7 +1038,7 @@ const ReturnsPage = () => {
           </Card>
 
           {/* ── Return Form Dialog ─────────────────────────────────────────── */}
-          <Dialog open={openDialog} onClose={() => setOpenDialog(false)} maxWidth="lg" fullWidth
+          <Dialog open={openDialog} onClose={resetReturnDialog} maxWidth="lg" fullWidth
             PaperProps={{ sx: { minWidth: { xs: 'auto', sm: '60vw' } } }}>
             <DialogTitle>{editingEntity ? 'Edit Return' : 'Create New Return'}</DialogTitle>
             <DialogContent>
@@ -1035,6 +1054,12 @@ const ReturnsPage = () => {
                         handleReturnFormChange('saleId', e.target.value)
                         setInvoiceItems([])
                         setSelectedInvoice(null)
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault()
+                          searchInvoice(e.currentTarget.value)
+                        }
                       }}
                       placeholder="Enter Sale ID or Invoice Number"
                       InputProps={{
@@ -1255,9 +1280,7 @@ const ReturnsPage = () => {
             </DialogContent>
             <DialogActions>
               <Button onClick={() => {
-                setOpenDialog(false)
-                setEditingEntity(null)
-                setReturnForm({ saleId: '', reason: '', notes: '', items: [{ productName: '', quantity: 1, refundAmount: 0 }] })
+                resetReturnDialog()
               }}>
                 Cancel
               </Button>
