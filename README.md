@@ -47,11 +47,14 @@ npm run dev
 The repository does not ship a full Jest suite. Tests are runnable Node scripts:
 
 ```bash
+npm test             # Run all scripted behavior checks
 npm run test:pos     # POS terminal helper/behavior checks
+npm run test:inventory  # Inventory client-side filter/scope checks
 ```
 
-It runs `node scripts/test-pos-terminal.js`, which imports the shared POS
-helpers from `utils/posTerminalHelpers.mjs` and asserts their behavior.
+`test:pos` imports the shared POS helpers from `utils/posTerminalHelpers.mjs`;
+`test:inventory` imports the pure inventory filtering helpers from
+`app/dashboard/inventory/inventoryFiltering.mjs` and asserts their behavior.
 
 ## 🛠️ Development
 

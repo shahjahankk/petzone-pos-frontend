@@ -27,3 +27,19 @@ moved, renamed, removed, or gains/loses a consumer.
 - **Notes:** Kept framework-free so it can be imported by both the Next.js client
   page and the plain Node test script. Cart/price calculation helpers remain local
   to the POS page until they are extracted in the POS refactor slices.
+
+### `app/dashboard/inventory/inventoryFiltering.mjs`
+
+- **Responsibility:** Pure client-side inventory filtering and display helpers
+  (stock/sold/returned filters, active-filter summary text, scope display name).
+- **Consumers:**
+  - `app/dashboard/inventory/page.js`
+  - `scripts/test-inventory-filters.js`
+- **Public contract:**
+  - `applyClientFilters(inventory, { stockFilter, soldFilter, returnedFilter }) -> array`
+  - `buildFilterSummary({ ...filterState }) -> string[]`
+  - `getScopeDisplayName(item, scopeNameMap) -> string`
+- **Tests:** `scripts/test-inventory-filters.js` (`npm run test:inventory`).
+- **Notes:** Framework-free so the same logic can be unit-tested from Node. The
+  inventory filters/table components are feature-local (single consumer) and are
+  intentionally not promoted to shared `components/`.

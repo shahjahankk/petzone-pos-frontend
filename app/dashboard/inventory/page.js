@@ -1,346 +1,39 @@
 'use client'
-import AppDatePicker from '../../../components/date/AppDatePicker'
-import { formatDisplayDate } from '../../../utils/displayDates'
-
-import React, { useEffect, useState, useMemo, useCallback, useRef } from 'react'
+import React, { useEffect, useState, useMemo, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
 import { useDispatch, useSelector } from 'react-redux'
-import * as yup from 'yup'
 import {
   Box,
   Typography,
   Button,
-  TextField,
   FormControl,
-  InputLabel,
   Select,
   MenuItem,
-  Chip,
-  Grid,
-  Paper,
-  InputAdornment,
-  IconButton,
-  Tooltip,
   Card,
   CardContent,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
   Alert,
   CircularProgress,
   Pagination,
   Snackbar
 } from '@mui/material'
-import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider'
-import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns'
-import { 
+import {
   CloudUpload as UploadIcon,
-  FileDownload as DownloadIcon,
-  Search as SearchIcon,
-  Clear as ClearIcon,
-  FilterList as FilterIcon,
-  Inventory as InventoryIcon,
-  Warning as WarningIcon,
-  CheckCircle as CheckIcon,
-  Edit as EditIcon,
-  Delete as DeleteIcon,
-  Store as StoreIcon,
-  Business as BusinessIcon
+  FileDownload as DownloadIcon
 } from '@mui/icons-material'
-import withAuth from '../../../components/auth/withAuth.js'
 import DashboardLayout from '../../../components/layout/DashboardLayout'
 import RouteGuard from '../../../components/auth/RouteGuard'
-import PermissionCheck from '../../../components/auth/PermissionCheck'
 import EntityFormDialog from '../../../components/crud/EntityFormDialog'
 import ConfirmationDialog from '../../../components/crud/ConfirmationDialog'
-import PollingStatusIndicator from '../../../components/polling/PollingStatusIndicator'
 import ExcelUploadDialog from '../../../components/upload/ExcelUploadDialog'
 import { fetchInventory, createInventoryItem, updateInventoryItem, deleteInventoryItem } from '../../store/slices/inventorySlice'
 import { fetchBranchSettings } from '../../store/slices/branchesSlice'
-import { fetchWarehouseSettings, fetchWarehouses } from '../../store/slices/warehousesSlice'
-import ScopeField from '../../../components/forms/ScopeField'
-import SupplierField from '../../../components/forms/SupplierField'
+import { fetchWarehouseSettings } from '../../store/slices/warehousesSlice'
 import api from '../../../utils/axios'
 import { usePermissions } from '../../../hooks/usePermissions'
-
-// Validation schema - matches backend validation exactly
-const inventorySchema = yup.object({
-  name: yup.string()
-    .trim()
-    .min(1, 'Item name is required')
-    .max(200, 'Item name must be between 1 and 200 characters')
-    .required('Item name is required'),
-  sku: yup.string()
-    .nullable()
-    .transform((value) => value === '' ? null : value),
-  barcode: yup.string()
-    .nullable()
-    .transform((value) => value === '' ? null : value),
-  description: yup.string()
-    .nullable()
-    .transform((value) => value === '' ? null : value),
-  category: yup.string()
-    .nullable()
-    .transform((value) => value === '' ? null : value),
-  unit: yup.string()
-    .nullable()
-    .transform((value) => value === '' ? null : value),
-  costPrice: yup.number()
-    .nullable()
-    .transform((value) => value === '' || isNaN(value) ? null : value)
-    .min(0, 'Cost price must be a positive number'),
-  sellingPrice: yup.number()
-    .nullable()
-    .transform((value) => value === '' || isNaN(value) ? null : value)
-    .min(0, 'Selling price must be a positive number'),
-  currentStock: yup.number()
-    .nullable()
-    .transform((value) => value === '' || isNaN(value) ? null : value)
-    .integer('Current stock must be a whole number')
-    .min(0, 'Current stock cannot be negative'),
-  scopeType: yup.string()
-    .nullable()
-    .transform((value) => value === '' ? null : value),
-  scopeId: yup.string()
-    .nullable()
-    .transform((value) => value === '' ? null : value),
-  supplierId: yup.number()
-    .nullable()
-    .transform((value) => value === '' ? null : value),
-  supplierName: yup.string()
-    .nullable()
-    .transform((value) => value === '' ? null : value),
-  purchaseDate: yup.date()
-    .nullable()
-    .transform((value) => {
-      if (value === '' || !value) return null;
-      if (typeof value === 'string' && value.includes('/')) {
-        const parts = value.split('/');
-        if (parts.length === 3) {
-          const day = parts[0].padStart(2, '0');
-          const month = parts[1].padStart(2, '0');
-          const year = parts[2].length === 2 ? `20${parts[2]}` : parts[2];
-          return new Date(`${year}-${month}-${day}`);
-        }
-      }
-      return value;
-    }),
-  purchasePrice: yup.number()
-    .nullable()
-    .transform((value) => value === '' || isNaN(value) ? null : value)
-    .min(0, 'Purchase price must be a positive number'),
-})
-
-// Form fields configuration
-const defaultCategories = [
-  { value: 'Food', label: 'Food' },
-  { value: 'Accessories', label: 'Accessories' },
-  { value: 'Medicine', label: 'Medicine' },
-  { value: 'Litters', label: 'Litters' },
-  { value: 'Toys', label: 'Toys' },
-  { value: 'Grooming', label: 'Grooming' },
-  { value: 'Bedding', label: 'Bedding' },
-  { value: 'Collars & Leashes', label: 'Collars & Leashes' },
-  { value: 'Bowls & Feeders', label: 'Bowls & Feeders' },
-  { value: 'Health & Wellness', label: 'Health & Wellness' },
-  { value: 'Other', label: 'Other' },
-]
-
-const getFields = (user, categoryOptions, isEdit = false) => {
-  const categoryOpts = categoryOptions && categoryOptions.length > 0 ? categoryOptions : defaultCategories
-  const baseFields = [
-    { name: 'name', label: 'Product Name', type: 'text', required: true },
-    {
-      name: 'barcode',
-      label: 'Barcode',
-      type: 'text',
-      required: false,
-      autoComplete: 'off',
-      helperText: 'Click this field, then scan. The scanner fills it automatically.',
-      onKeyDown: (event) => {
-        // Most USB scanners append Enter; keep that from submitting the form.
-        if (event.key === 'Enter') event.preventDefault()
-      },
-    },
-    { name: 'description', label: 'Description', type: 'textarea', required: false },
-    { 
-      name: 'category', 
-      label: 'Category', 
-      type: 'select', 
-      required: true,
-      options: categoryOpts
-    },
-    { 
-      name: 'unit', 
-      label: 'Unit', 
-      type: 'select', 
-      required: false,
-      options: [
-        { value: 'piece', label: 'Piece' },
-        { value: 'kg', label: 'Kilogram (kg)' },
-        { value: 'g', label: 'Gram (g)' },
-        { value: 'lb', label: 'Pound (lb)' },
-        { value: 'oz', label: 'Ounce (oz)' },
-        { value: 'ml', label: 'Milliliter (ml)' },
-        { value: 'l', label: 'Liter (l)' },
-        { value: 'pack', label: 'Pack' },
-        { value: 'box', label: 'Box' },
-        { value: 'bag', label: 'Bag' },
-        { value: 'set', label: 'Set' },
-        { value: 'pair', label: 'Pair' },
-        { value: 'tablet', label: 'Tablet' },
-        { value: 'capsule', label: 'Capsule' },
-        { value: 'bottle', label: 'Bottle' },
-        { value: 'tube', label: 'Tube' },
-        { value: 'roll', label: 'Roll' },
-        { value: 'sheet', label: 'Sheet' },
-        { value: 'meter', label: 'Meter' },
-        { value: 'cm', label: 'Centimeter (cm)' },
-        { value: 'inch', label: 'Inch' },
-        { value: 'ft', label: 'Foot (ft)' },
-        { value: 'yard', label: 'Yard' },
-        { value: 'dozen', label: 'Dozen' },
-        { value: 'gross', label: 'Gross' },
-        { value: 'other', label: 'Other' },
-      ]
-    },
-
-    // costPrice — hidden on EDIT
-    ...(!isEdit ? [
-      { name: 'costPrice', label: 'Cost Price', type: 'number', required: true, step: 0.01 },
-    ] : []),
-
-    { name: 'sellingPrice', label: 'Selling Price', type: 'number', required: true, min: 0, step: 0.01 },
-    ...(!isEdit ? [
-      {
-        name: 'currentStock',
-        label: 'Opening Stock',
-        type: 'number',
-        required: true,
-        min: 0,
-        step: 1,
-        helperText: 'After creation, change stock through stock adjustment/purchase/transfer.',
-      },
-    ] : []),
-
-    // supplierId, supplierName, purchaseDate, purchasePrice — hidden on EDIT
-    ...(!isEdit ? [
-      { 
-        name: 'supplierId', 
-        label: 'Supplier', 
-        type: 'custom', 
-        required: false,
-        render: ({ register, errors, setValue, watch }) => (
-          <SupplierField 
-            register={register}
-            errors={errors}
-            setValue={setValue}
-            watch={watch}
-            label="Supplier"
-            required={false}
-          />
-        )
-      },
-      { name: 'supplierName', label: 'Supplier Name (Manual)', type: 'text', required: false },
-      { name: 'purchaseDate', label: 'Purchase Date', type: 'date', required: false },
-      { name: 'purchasePrice', label: 'Purchase Price', type: 'number', required: false, step: 0.01 },
-    ] : []),
-  ]
-
-  // Scope and opening-stock fields are immutable after creation. Moving an
-  // item or overwriting stock here would break its inventory ledger history.
-  if (isEdit) return baseFields
-
-  if (user?.role === 'ADMIN') {
-    baseFields.push(
-      { 
-        name: 'scopeType', 
-        label: 'Scope Type', 
-        type: 'select', 
-        required: true,
-        options: [
-          { value: 'BRANCH', label: 'Branch' },
-          { value: 'WAREHOUSE', label: 'Warehouse' },
-        ]
-      },
-      { 
-        name: 'scopeId', 
-        label: 'Scope Name', 
-        type: 'custom', 
-        required: true,
-        render: ({ register, errors, setValue, watch }) => (
-          <ScopeField 
-            register={register}
-            errors={errors}
-            setValue={setValue}
-            watch={watch}
-            label="Scope Name"
-            required={true}
-          />
-        )
-      }
-    )
-  } else if (user?.role === 'CASHIER' && user?.branchId) {
-    baseFields.push(
-      { 
-        name: 'scopeType', 
-        label: 'Scope Type', 
-        type: 'text', 
-        required: true,
-        defaultValue: 'BRANCH',
-        InputProps: { readOnly: true }
-      },
-      { 
-        name: 'scopeId', 
-        label: 'Branch ID', 
-        type: 'text', 
-        required: true,
-        defaultValue: user.branchId,
-        helperText: user.branchName ? `Branch: ${user.branchName}` : undefined,
-        InputProps: { readOnly: true }
-      }
-    )
-  } else if (user?.role === 'WAREHOUSE_KEEPER' && user?.warehouseId) {
-    baseFields.push(
-      { 
-        name: 'scopeType', 
-        label: 'Scope Type', 
-        type: 'text', 
-        required: true,
-        defaultValue: 'WAREHOUSE',
-        InputProps: { readOnly: true }
-      },
-      { 
-        name: 'scopeId', 
-        label: 'Warehouse ID', 
-        type: 'text', 
-        required: true,
-        defaultValue: user.warehouseId,
-        helperText: user.warehouseName ? `Warehouse: ${user.warehouseName}` : undefined,
-        InputProps: { readOnly: true }
-      }
-    )
-  } else {
-    baseFields.push(
-      { 
-        name: 'scopeType', 
-        label: 'Scope Type', 
-        type: 'select', 
-        required: true,
-        options: [
-          { value: 'BRANCH', label: 'Branch' },
-          { value: 'WAREHOUSE', label: 'Warehouse' },
-        ]
-      },
-      { name: 'scopeId', label: 'Scope Name', type: 'text', required: true }
-    )
-  }
-
-  return baseFields
-}
+import InventoryFilters from './components/InventoryFilters'
+import InventoryTable from './components/InventoryTable'
+import { inventorySchema, getFields } from './inventoryFormConfig'
+import { applyClientFilters, buildFilterSummary, getScopeDisplayName } from './inventoryFiltering.mjs'
 
 function InventoryPage() {
   const dispatch = useDispatch()
@@ -618,38 +311,20 @@ const getFetchParams = useCallback(() => {
  
   }
 
-  const getFilterSummary = () => {
-    const filters = []
-    if (searchTerm) filters.push(`Search: "${searchTerm}"`)
-    if (categoryFilter !== 'all') filters.push(`Category: ${categoryFilter}`)
-    if (stockFilter !== 'all') filters.push(`Stock: ${stockFilter}`)
-    
-    if (scopeFilter !== 'all') {
-      if (isAdminMode && scopeInfo) {
-        filters.push(`Scope: ${scopeInfo.scopeName}`)
-      } else if (user?.role === 'CASHIER' && user?.branchId) {
-        const branchName = scopeNameMap.branches[user.branchId]
-        filters.push(`Branch: ${branchName || `ID ${user.branchId}`}`)
-      } else if (user?.role === 'WAREHOUSE_KEEPER' && user?.warehouseId) {
-        const warehouseName = scopeNameMap.warehouses[user.warehouseId]
-        filters.push(`Warehouse: ${warehouseName || `ID ${user.warehouseId}`}`)
-      } else if (scopeFilter === 'WAREHOUSE' && selectedWarehouseId) {
-        const warehouseName = scopeNameMap.warehouses[selectedWarehouseId]
-        filters.push(`Warehouse: ${warehouseName || `ID ${selectedWarehouseId}`}`)
-      } else if (scopeFilter === 'BRANCH' && selectedBranchId) {
-        const branchName = scopeNameMap.branches[selectedBranchId]
-        filters.push(`Branch: ${branchName || `ID ${selectedBranchId}`}`)
-      } else if (scopeFilter === 'WAREHOUSE') {
-        filters.push('All Warehouses')
-      } else if (scopeFilter === 'BRANCH') {
-        filters.push('All Branches')
-      }
-    }
-    
-    if (soldFilter !== 'all') filters.push(`Sold: ${soldFilter}`)
-    if (returnedFilter !== 'all') filters.push(`Returned: ${returnedFilter}`)
-    return filters
-  }
+  const getFilterSummary = () => buildFilterSummary({
+    searchTerm,
+    categoryFilter,
+    stockFilter,
+    scopeFilter,
+    soldFilter,
+    returnedFilter,
+    isAdminMode,
+    scopeInfo,
+    user,
+    scopeNameMap,
+    selectedWarehouseId,
+    selectedBranchId,
+  })
 
   // Reset page when server-side filters change
   useEffect(() => {
@@ -958,34 +633,10 @@ Object.keys(normalized).forEach((key) => {
 }
   
   // Apply client-side filters (stock, sold, returned) to the server-paginated data
-  const displayInventory = useMemo(() => {
-    const rawInventory = Array.isArray(inventory) ? inventory : []
-    let filtered = Array.isArray(rawInventory) ? [...rawInventory] : []
-    
-    if (stockFilter === 'low') {
-      filtered = filtered.filter(item => item.currentStock > 0 && item.currentStock <= item.minStockLevel)
-    } else if (stockFilter === 'out') {
-      filtered = filtered.filter(item => item.currentStock <= 0)
-    } else if (stockFilter === 'negative') {
-      filtered = filtered.filter(item => item.currentStock < 0)
-    } else if (stockFilter === 'high') {
-      filtered = filtered.filter(item => item.currentStock > item.maxStockLevel)
-    }
-
-    if (soldFilter === 'sold') {
-      filtered = filtered.filter(item => item.totalSold > 0)
-    } else if (soldFilter === 'not_sold') {
-      filtered = filtered.filter(item => item.totalSold === 0)
-    }
-
-    if (returnedFilter === 'returned') {
-      filtered = filtered.filter(item => item.totalReturned > 0)
-    } else if (returnedFilter === 'not_returned') {
-      filtered = filtered.filter(item => item.totalReturned === 0)
-    }
-
-    return filtered
-  }, [inventory, stockFilter, soldFilter, returnedFilter])
+  const displayInventory = useMemo(
+    () => applyClientFilters(inventory, { stockFilter, soldFilter, returnedFilter }),
+    [inventory, stockFilter, soldFilter, returnedFilter]
+  )
 
   const totalItems = totalFromServer ?? 0
   const totalPages = Math.max(1, Math.ceil(totalItems / rowsPerPage))
@@ -1013,17 +664,6 @@ const canEditInventory = useMemo(() => {
   const handleRowsPerPageChange = (event) => {
     setRowsPerPage(parseInt(event.target.value, 10))
     setPage(1)
-  }
-
-  // Get scope display name with proper formatting
-  const getScopeDisplayName = (item) => {
-    if (item.scopeType === 'BRANCH') {
-      const branchName = scopeNameMap.branches[item.scopeId]
-      return branchName || `Branch ${item.scopeId}`
-    } else {
-      const warehouseName = scopeNameMap.warehouses[item.scopeId]
-      return warehouseName || `Warehouse ${item.scopeId}`
-    }
   }
 
   return (
@@ -1080,247 +720,40 @@ const canEditInventory = useMemo(() => {
 
         <Card>
           <CardContent>
-            <Box sx={{ mb: 1 }}>
-              <Box sx={{ display: 'flex', alignItems: 'center', mb: 0.5 }}>
-                <FilterIcon sx={{ mr: 1, fontSize: 18 }} />
-                <Typography variant="subtitle2">Search & Filters</Typography>
-              </Box>
-              
-              <Grid container spacing={1} sx={{ mb: 0.5 }} alignItems="center">
-                <Grid item xs={12} md={3}>
-                  <TextField
-                    fullWidth
-                    size="small"
-                    label="Search Products"
-                    placeholder="Search by name, category..."
-                    value={searchTerm}
-                    onChange={(e) => setSearchTerm(e.target.value)}
-                    InputProps={{
-                      startAdornment: (
-                        <InputAdornment position="start">
-                          <SearchIcon />
-                        </InputAdornment>
-                      ),
-                      endAdornment: searchTerm && (
-                        <InputAdornment position="end">
-                          <IconButton
-                            size="small"
-                            onClick={() => setSearchTerm('')}
-                            edge="end"
-                          >
-                            <ClearIcon />
-                          </IconButton>
-                        </InputAdornment>
-                      )
-                    }}
-                  />
-                </Grid>
-
-                <Grid item xs={12} md={1.5}>
-                  <FormControl fullWidth size="small">
-                    <InputLabel>Category</InputLabel>
-                    <Select
-                      value={categoryFilter}
-                      label="Category"
-                      onChange={(e) => setCategoryFilter(e.target.value)}
-                    >
-                      <MenuItem value="all">All Categories</MenuItem>
-                      {categories.map(category => (
-                        <MenuItem key={category} value={category}>
-                          {category}
-                        </MenuItem>
-                      ))}
-                    </Select>
-                  </FormControl>
-                </Grid>
-
-                <Grid item xs={12} md={1.5}>
-                  <FormControl fullWidth size="small">
-                    <InputLabel>Stock Status</InputLabel>
-                    <Select
-                      value={stockFilter}
-                      label="Stock Status"
-                      onChange={(e) => setStockFilter(e.target.value)}
-                    >
-                      <MenuItem value="all">All Stock</MenuItem>
-                      <MenuItem value="low">Low Stock</MenuItem>
-                      <MenuItem value="out">Out of Stock (≤0)</MenuItem>
-                      <MenuItem value="negative">Negative Stock (&lt;0)</MenuItem>
-                      <MenuItem value="high">Overstocked</MenuItem>
-                    </Select>
-                  </FormControl>
-                </Grid>
-
-                <Grid item xs={12} md={1.5}>
-                  <FormControl fullWidth size="small">
-                    <InputLabel>Scope</InputLabel>
-                    <Select
-                      value={scopeFilter}
-                      label="Scope"
-                      onChange={(e) => {
-                        setScopeFilter(e.target.value)
-                        setPage(1)
-                      }}
-                      disabled={isAdminMode || (user?.role === 'CASHIER') || (user?.role === 'WAREHOUSE_KEEPER')}
-                    >
-                      <MenuItem value="all">All Scopes</MenuItem>
-                      <MenuItem value="BRANCH">Branch</MenuItem>
-                      <MenuItem value="WAREHOUSE">Warehouse</MenuItem>
-                    </Select>
-                  </FormControl>
-                </Grid>
-
-                {user?.role === 'ADMIN' && scopeFilter === 'WAREHOUSE' && (
-                  <Grid item xs={12} md={2}>
-                    <FormControl fullWidth size="small">
-                      <InputLabel>Select Warehouse</InputLabel>
-                      <Select
-                        value={selectedWarehouseId || ''}
-                        label="Select Warehouse"
-                        onChange={(e) => {
-                          setSelectedWarehouseId(e.target.value)
-                          setPage(1)
-                        }}
-                      >
-                        <MenuItem value="">All Warehouses</MenuItem>
-                        {warehousesList.map(warehouse => (
-                          <MenuItem key={warehouse.id} value={warehouse.id}>
-                            {warehouse.name} (ID: {warehouse.id})
-                          </MenuItem>
-                        ))}
-                      </Select>
-                    </FormControl>
-                  </Grid>
-                )}
-
-                {user?.role === 'ADMIN' && scopeFilter === 'BRANCH' && (
-                  <Grid item xs={12} md={2}>
-                    <FormControl fullWidth size="small">
-                      <InputLabel>Select Branch</InputLabel>
-                      <Select
-                        value={selectedBranchId || ''}
-                        label="Select Branch"
-                        onChange={(e) => {
-                          setSelectedBranchId(e.target.value)
-                          setPage(1)
-                        }}
-                      >
-                        <MenuItem value="">All Branches</MenuItem>
-                        {branches.map(branch => (
-                          <MenuItem key={branch.id} value={branch.id}>
-                            {branch.name} (ID: {branch.id})
-                          </MenuItem>
-                        ))}
-                      </Select>
-                    </FormControl>
-                  </Grid>
-                )}
-
-                <Grid item xs={12} md={1.5}>
-                  <FormControl fullWidth size="small">
-                    <InputLabel>Sold Status</InputLabel>
-                    <Select
-                      value={soldFilter}
-                      label="Sold Status"
-                      onChange={(e) => setSoldFilter(e.target.value)}
-                    >
-                      <MenuItem value="all">All Items</MenuItem>
-                      <MenuItem value="sold">Has Sales</MenuItem>
-                      <MenuItem value="not_sold">No Sales</MenuItem>
-                    </Select>
-                  </FormControl>
-                </Grid>
-
-                <Grid item xs={12} md={1.5}>
-                  <FormControl fullWidth size="small">
-                    <InputLabel>Returned Status</InputLabel>
-                    <Select
-                      value={returnedFilter}
-                      label="Returned Status"
-                      onChange={(e) => setReturnedFilter(e.target.value)}
-                    >
-                      <MenuItem value="all">All Items</MenuItem>
-                      <MenuItem value="returned">Has Returns</MenuItem>
-                      <MenuItem value="not_returned">No Returns</MenuItem>
-                    </Select>
-                  </FormControl>
-                </Grid>
-
-                <Grid item xs={12} md={1}>
-                  <FormControl fullWidth size="small">
-                    <InputLabel>Sort By</InputLabel>
-                    <Select
-                      value={sortBy}
-                      label="Sort By"
-                      onChange={(e) => setSortBy(e.target.value)}
-                    >
-                      <MenuItem value="name">Name</MenuItem>
-                      <MenuItem value="category">Category</MenuItem>
-                      <MenuItem value="currentStock">Stock</MenuItem>
-                      <MenuItem value="totalSold">Sold</MenuItem>
-                      <MenuItem value="totalReturned">Returned</MenuItem>
-                      <MenuItem value="totalPurchased">Purchased</MenuItem>
-                      <MenuItem value="sellingPrice">Price</MenuItem>
-                      <MenuItem value="createdAt">Date Created</MenuItem>
-                    </Select>
-                  </FormControl>
-                </Grid>
-
-                <Grid item xs={12} md={1}>
-                  <Box sx={{ display: 'flex', gap: 0.5, justifyContent: 'center' }}>
-                    <Tooltip title="Clear all filters">
-                      <IconButton
-                        size="small"
-                        onClick={clearFilters}
-                        disabled={getFilterSummary().length === 0}
-                      >
-                        <ClearIcon />
-                      </IconButton>
-                    </Tooltip>
-                    
-                    <Tooltip title={sortOrder === 'asc' ? 'Sort Descending' : 'Sort Ascending'}>
-                      <IconButton
-                        size="small"
-                        onClick={() => setSortOrder(sortOrder === 'asc' ? 'desc' : 'asc')}
-                      >
-                        {sortOrder === 'asc' ? '↑' : '↓'}
-                      </IconButton>
-                    </Tooltip>
-                  </Box>
-                </Grid>
-              </Grid>
-
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flexWrap: 'wrap' }}>
-                {getFilterSummary().length > 0 && (
-                  <>
-                    <Typography variant="body2" color="text.secondary">
-                      Active filters:
-                    </Typography>
-                    {getFilterSummary().map((filter, index) => (
-                      <Chip
-                        key={index}
-                        label={filter}
-                        size="small"
-                        color="primary"
-                        variant="outlined"
-                      />
-                    ))}
-                  </>
-                )}
-                {getFilterSummary().length === 0 && (
-                  <Typography variant="body2" color="text.secondary">
-                    No filters applied - showing all items
-                  </Typography>
-                )}
-              </Box>
-
-              <Box sx={{ mt: 0.5, display: 'flex', alignItems: 'center', gap: 1 }}>
-                <Typography variant="body2" color="text.secondary">
-                  Showing {displayInventory.length > 0 ? Math.min((page - 1) * rowsPerPage + 1, totalItems) : 0}-{Math.min((page - 1) * rowsPerPage + displayInventory.length, totalItems)} of {totalItems} items
-                </Typography>
-              </Box>
-            </Box>
-            
+            <InventoryFilters
+              searchTerm={searchTerm}
+              setSearchTerm={setSearchTerm}
+              categoryFilter={categoryFilter}
+              setCategoryFilter={setCategoryFilter}
+              stockFilter={stockFilter}
+              setStockFilter={setStockFilter}
+              scopeFilter={scopeFilter}
+              setScopeFilter={setScopeFilter}
+              setPage={setPage}
+              isAdminMode={isAdminMode}
+              user={user}
+              selectedWarehouseId={selectedWarehouseId}
+              setSelectedWarehouseId={setSelectedWarehouseId}
+              selectedBranchId={selectedBranchId}
+              setSelectedBranchId={setSelectedBranchId}
+              warehousesList={warehousesList}
+              branches={branches}
+              soldFilter={soldFilter}
+              setSoldFilter={setSoldFilter}
+              returnedFilter={returnedFilter}
+              setReturnedFilter={setReturnedFilter}
+              sortBy={sortBy}
+              setSortBy={setSortBy}
+              sortOrder={sortOrder}
+              setSortOrder={setSortOrder}
+              clearFilters={clearFilters}
+              getFilterSummary={getFilterSummary}
+              categories={categories}
+              displayInventory={displayInventory}
+              page={page}
+              rowsPerPage={rowsPerPage}
+              totalItems={totalItems}
+            />
             {loading ? (
               <Box sx={{ display: 'flex', justifyContent: 'center', p: 3 }}>
                 <CircularProgress />
@@ -1332,184 +765,15 @@ const canEditInventory = useMemo(() => {
             ) : (
               <>
               
-              <TableContainer component={Paper} sx={{ maxHeight: 'calc(100vh - 320px)' }}>
-                <Table stickyHeader size="small" sx={{ '& .MuiTableCell-root': { fontSize: '0.8rem', py: 0.5 } }}>
-                    <TableHead>
-                     <TableRow sx={{
-      '& .MuiTableCell-head': {
-        backgroundColor: '#f3f4f6',
-        color: '#374151',
-        fontWeight: 700,
-        fontSize: '0.78rem',
-        borderBottom: '2px solid #d1d5db',
-        whiteSpace: 'nowrap',
-      }
-    }}>
-                      <TableCell>Name</TableCell>
-                      <TableCell>Category</TableCell>
-                      <TableCell>Unit</TableCell>
-                      <TableCell align="right">Cost Price</TableCell>
-                      <TableCell align="right">Selling Price</TableCell>
-                      <TableCell align="right">Current Stock</TableCell>
-                      <TableCell align="right">
-                        <Tooltip title="Net sold = Gross sold - Returned">
-                          <span>Net Sold</span>
-                        </Tooltip>
-                      </TableCell>
-                      <TableCell align="right">
-                        <Tooltip title="Transfer Out = stock sent from this location">
-                          <span>Transfer</span>
-                        </Tooltip>
-                      </TableCell>
-                      <TableCell align="right">Returned</TableCell>
-                      <TableCell align="right">Purchased</TableCell>
-                      <TableCell align="right">Min Stock</TableCell>
-                      <TableCell align="right">Max Stock</TableCell>
-                      <TableCell>Scope</TableCell>
-                      <TableCell>Supplier</TableCell>
-                      <TableCell>Purchase Date</TableCell>
-                      <TableCell align="right">Purchase Price</TableCell>
-                      <TableCell>Actions</TableCell>
-                    </TableRow>
-                  </TableHead>
-                  <TableBody>
-                    {displayInventory.map((item) => (
-                      <TableRow key={item.id}>
-                        <TableCell>{item.name}</TableCell>
-                        <TableCell>
-                          <Chip label={item.category} size="small" />
-                        </TableCell>
-                        <TableCell>{item.unit}</TableCell>
-                        <TableCell align="right">{parseFloat(item.costPrice || 0).toFixed(2)}</TableCell>
-                        <TableCell align="right">{parseFloat(item.sellingPrice || 0).toFixed(2)}</TableCell>
-                        <TableCell align="right">
-                          <Chip 
-                            label={item.currentStock || 0} 
-                            size="small" 
-                            color={
-                              item.currentStock < 0 ? 'error' :
-                              item.currentStock === 0 ? 'error' :
-                              item.currentStock <= item.minStockLevel ? 'warning' : 'success'
-                            }
-                            variant="outlined"
-                          />
-                        </TableCell>
-                        <TableCell align="right">
-                          <Tooltip title={`Gross: ${Number(item.totalSold || 0).toLocaleString()} | Restocked: ${Number(item.totalRestocked || 0).toLocaleString()} | Returned: ${Number(item.totalReturned || 0).toLocaleString()}`}>
-                            <Chip 
-                              label={Number(item.netSold ?? item.totalSold ?? 0).toLocaleString()} 
-                              size="small" 
-                              color="primary"
-                              variant="outlined"
-                            />
-                          </Tooltip>
-                        </TableCell>
-                        <TableCell align="right">
-                          <Tooltip title={`In: ${Number(item.totalTransferIn ?? item.ledgerSummary?.transferIn ?? 0).toLocaleString()} | Out: ${Number(item.totalTransferOut ?? item.ledgerSummary?.transferOut ?? 0).toLocaleString()} | Net: ${Number(item.netTransfer ?? 0).toLocaleString()}`}>
-                            <Chip
-                              label={Number(item.totalTransferOut ?? item.ledgerSummary?.transferOut ?? 0).toLocaleString()}
-                              size="small"
-                              color="secondary"
-                              variant="outlined"
-                            />
-                          </Tooltip>
-                        </TableCell>
-                        <TableCell align="right">
-                          <Chip 
-                            label={item.totalReturned || 0} 
-                            size="small" 
-                            color="warning"
-                            variant="outlined"
-                          />
-                        </TableCell>
-                        <TableCell align="right">
-                          <Chip 
-                            label={item.totalPurchased || 0} 
-                            size="small" 
-                            color="success"
-                            variant="outlined"
-                          />
-                        </TableCell>
-                        <TableCell align="right">{item.minStockLevel}</TableCell>
-                        <TableCell align="right">{item.maxStockLevel}</TableCell>
-                        <TableCell>
-                          <Chip 
-                            icon={item.scopeType === 'BRANCH' ? <StoreIcon /> : <BusinessIcon />}
-                            label={getScopeDisplayName(item)} 
-                            size="small" 
-                            color={item.scopeType === 'BRANCH' ? 'primary' : 'secondary'}
-                            variant="filled"
-                            sx={{ 
-                              fontWeight: 'bold',
-                              maxWidth: '200px',
-                              '& .MuiChip-label': {
-                                overflow: 'hidden',
-                                textOverflow: 'ellipsis'
-                              }
-                            }}
-                          />
-                        </TableCell>
-                        <TableCell>
-                          {item.supplierName ? (
-                            <Chip 
-                              label={item.supplierName} 
-                              size="small" 
-                              color="info"
-                              variant="outlined"
-                            />
-                          ) : (
-                            <Typography variant="body2" color="text.secondary">-</Typography>
-                          )}
-                        </TableCell>
-                        <TableCell>
-                          {item.purchaseDate ? (
-                            <Typography variant="body2">
-                              {formatDisplayDate(item.purchaseDate)}
-                            </Typography>
-                          ) : (
-                            <Typography variant="body2" color="text.secondary">-</Typography>
-                          )}
-                        </TableCell>
-                        <TableCell align="right">
-                          {item.purchasePrice ? (
-                            <Typography variant="body2" fontWeight="medium">
-                              {parseFloat(item.purchasePrice).toFixed(2)}
-                            </Typography>
-                          ) : (
-                            <Typography variant="body2" color="text.secondary">-</Typography>
-                          )}
-                        </TableCell>
-<TableCell>
-  <Box sx={{ display: 'flex', gap: 0.5 }}>
-    {canEditInventory && (
-      <Tooltip title="Edit">
-        <IconButton
-          size="small"
-          onClick={() => handleEdit(item)}
-          color="primary"
-        >
-          <EditIcon />
-        </IconButton>
-      </Tooltip>
-    )}
-    {user?.role === 'ADMIN' && (
-      <Tooltip title="Delete">
-        <IconButton
-          size="small"
-          onClick={() => handleDeleteClick(item)}
-          color="error"
-        >
-          <DeleteIcon />
-        </IconButton>
-      </Tooltip>
-    )}
-  </Box>
-</TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </TableContainer>
+              <InventoryTable
+                displayInventory={displayInventory}
+                canEditInventory={canEditInventory}
+                user={user}
+                getScopeDisplayName={(item) => getScopeDisplayName(item, scopeNameMap)}
+                handleEdit={handleEdit}
+                handleDeleteClick={handleDeleteClick}
+              />
+
               </>
             )}
 
