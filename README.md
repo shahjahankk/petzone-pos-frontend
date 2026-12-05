@@ -47,14 +47,17 @@ npm run dev
 The repository does not ship a full Jest suite. Tests are runnable Node scripts:
 
 ```bash
-npm test             # Run all scripted behavior checks
-npm run test:pos     # POS terminal helper/behavior checks
+npm test                # Run all scripted behavior checks
+npm run test:pos        # POS terminal helper/behavior checks
 npm run test:inventory  # Inventory client-side filter/scope checks
+npm run test:financial-vouchers  # Financial voucher export/form helper checks
 ```
 
 `test:pos` imports the shared POS helpers from `utils/posTerminalHelpers.mjs`;
 `test:inventory` imports the pure inventory filtering helpers from
-`app/dashboard/inventory/inventoryFiltering.mjs` and asserts their behavior.
+`app/dashboard/inventory/inventoryFiltering.mjs`; `test:financial-vouchers`
+imports the pure financial voucher helpers from
+`app/dashboard/financial-vouchers/financialVoucherHelpers.mjs`. Each asserts behavior.
 
 ## 🛠️ Development
 
@@ -64,6 +67,7 @@ npm run build        # Production build (webpack)
 npm run start        # Start production server (port 3000)
 npm run lint         # ESLint 9 flat config
 npm run test:pos     # POS terminal behavior checks
+npm run test:financial-vouchers  # Financial voucher behavior checks
 ```
 
 ## 🚀 Deployment
