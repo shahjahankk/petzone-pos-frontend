@@ -1,4 +1,4 @@
-import { REPORT_TIME_ZONE } from './reportTime'
+import { REPORT_TIME_ZONE } from './reportTime.js'
 
 const WALL = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2}))?/
 const EXPLICIT_TIME_ZONE = /(?:Z|[+-]\d{2}:?\d{2})$/i
@@ -7,7 +7,8 @@ const parts = (v) => {
   if (!v) return null
   if (typeof v === 'string') {
     const m = v.match(WALL)
-    if (m && !EXPLICIT_TIME_ZONE.test(v)) {
+    // MySQL serializes these Pakistan-local DATETIME values as UTC ISO strings.
+    if (m && (!EXPLICIT_TIME_ZONE.test(v) || /Z$/i.test(v))) {
       return { y: +m[1], mo: +m[2], d: +m[3], h: +m[4], mi: +m[5], s: +(m[6] || 0) }
     }
   }
