@@ -29,10 +29,11 @@
     "build": "next build --webpack",
     "start": "next start -p 3000",
     "lint": "eslint .",
-    "test": "node scripts/test-pos-terminal.js && node scripts/test-inventory-filters.js && node scripts/test-financial-vouchers.js",
+    "test": "node scripts/test-pos-terminal.js && node scripts/test-inventory-filters.js && node scripts/test-financial-vouchers.js && node scripts/test-transfers.js",
     "test:pos": "node scripts/test-pos-terminal.js",
     "test:inventory": "node scripts/test-inventory-filters.js",
-    "test:financial-vouchers": "node scripts/test-financial-vouchers.js"
+    "test:financial-vouchers": "node scripts/test-financial-vouchers.js",
+    "test:transfers": "node scripts/test-transfers.js"
   },
   "keywords": [],
   "author": "",

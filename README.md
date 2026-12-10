@@ -51,13 +51,16 @@ npm test                # Run all scripted behavior checks
 npm run test:pos        # POS terminal helper/behavior checks
 npm run test:inventory  # Inventory client-side filter/scope checks
 npm run test:financial-vouchers  # Financial voucher export/form helper checks
+npm run test:transfers  # Transfer request/display helper checks
 ```
 
 `test:pos` imports the shared POS helpers from `utils/posTerminalHelpers.mjs`;
 `test:inventory` imports the pure inventory filtering helpers from
 `app/dashboard/inventory/inventoryFiltering.mjs`; `test:financial-vouchers`
 imports the pure financial voucher helpers from
-`app/dashboard/financial-vouchers/financialVoucherHelpers.mjs`. Each asserts behavior.
+`app/dashboard/financial-vouchers/financialVoucherHelpers.mjs`; `test:transfers`
+imports the pure transfer helpers from
+`app/dashboard/transfers/transferHelpers.mjs`. Each asserts behavior.
 
 ## 🛠️ Development
 
@@ -68,6 +71,7 @@ npm run start        # Start production server (port 3000)
 npm run lint         # ESLint 9 flat config
 npm run test:pos     # POS terminal behavior checks
 npm run test:financial-vouchers  # Financial voucher behavior checks
+npm run test:transfers  # Transfer behavior checks
 ```
 
 ## 🚀 Deployment
