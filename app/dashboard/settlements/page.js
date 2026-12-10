@@ -56,8 +56,8 @@ function SettlementsPage() {
   }, [user, filters.scopeType, filters.scopeId])
 
   const load = useCallback(() => {
-    dispatch(fetchSettlements({ ...filters, ...roleScope, page: 1, limit: 50 }))
-    dispatch(fetchBilties({ ...filters, ...roleScope, page: 1, limit: 50 }))
+    dispatch(fetchSettlements({ ...filters, ...roleScope, page: 1, limit: 500 }))
+    dispatch(fetchBilties({ ...filters, ...roleScope, page: 1, limit: 500 }))
   }, [dispatch, filters, roleScope])
   useEffect(() => { load() }, [load])
 
