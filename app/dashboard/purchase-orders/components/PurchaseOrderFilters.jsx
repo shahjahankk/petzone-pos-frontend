@@ -21,6 +21,7 @@ import {
   Search as SearchIcon
 } from '@mui/icons-material'
 import AppDateField from '../../../../components/date/AppDateField'
+import { setFilters, clearFilters } from '../../../store/slices/purchaseOrdersSlice'
 
 const PurchaseOrderFilters = ({ filters, suppliers, statusConfig, dispatch, handleSearchChange }) => {
   return (
