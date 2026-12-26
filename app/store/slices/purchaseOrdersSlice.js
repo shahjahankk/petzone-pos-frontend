@@ -158,13 +158,14 @@ const purchaseOrdersSlice = createSlice({
     },
     clearFilters: (state) => {
       state.filters = {
+        ...state.filters,
         supplierId: '',
-        scopeType: '',
-        scopeId: '',
         status: '',
         orderDateFrom: '',
         orderDateTo: '',
-        search: ''
+        search: '',
+        page: 1,
+        limit: state.filters.limit || 10
       }
     },
     setPagination: (state, action) => {

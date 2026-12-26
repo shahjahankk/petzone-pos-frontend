@@ -1749,6 +1749,8 @@ function WarehouseBillingPage() {
     }
 
     const loadCompanyInfo = async () => {
+      const fallbackInfo = { ...DEFAULT_COMPANY_INFO }
+      if (!user) { setCompanyInfo(fallbackInfo); return }
       const normalizedScopeType = typeof user.scopeType === 'string' ? user.scopeType.toUpperCase() : null
       const branchId = user.branchId || (normalizedScopeType === 'BRANCH' ? user.scopeId : null)
       const warehouseId = user.warehouseId || (normalizedScopeType === 'WAREHOUSE' ? user.scopeId : null)
@@ -1933,7 +1935,7 @@ function WarehouseBillingPage() {
             const refRid = selectedRetailer?.id ?? null
             clearAllPOSState()
             setTimeout(() => refreshOutstandingPayments(refPhone, refName, refRid), 500)
-          } catch (error) { alert(`❌ Error processing settlement: ${error.message}`) }
+          } catch (error) { alert(`❌ Error processing settlement: ${error.response?.data?.message || error.message}`) }
           return
         } else { alert('❌ Cart is empty and no outstanding payments selected.'); return }
       }
